@@ -12,15 +12,27 @@ Kreuzworträtsel fürs iPad, gelöst mit dem Apple Pencil. Reines HTML/CSS/JS, l
 5. Adresse auf dem iPad in **Safari** öffnen, **Teilen → Zum Home-Bildschirm**.
 6. Die App einmal mit Internet vom Home-Bildschirm starten. Danach läuft sie offline.
 
-Pencil: In **Einstellungen → Apple Pencil** muss **Kritzeln** (Scribble) an sein, und Deutsch muss als Tastatur eingerichtet sein.
+## Schreiben
+
+Mit dem Pencil direkt in die Kästchen schreiben, ein Buchstabe pro Kästchen. Eine eigene Handschrifterkennung liest mit, komplett auf dem Gerät.
+Wer lieber Apples Kritzeln (Scribble) oder die Bildschirmtastatur nutzt, schaltet **Schreibzeile** ein.
+
+## Updates
+
+1. Dateien ändern.
+2. `node tools/release.js` trägt die neue Version in `sw.js` ein.
+3. Hochladen. Das iPad holt sich die neue Version beim nächsten Öffnen mit Internet von selbst.
 
 ## Wörter ändern
 
 `words.json` bearbeiten: `answer` nur A-Z (AE, OE, UE, SS), 3 bis 13 Buchstaben, `difficulty` 1 bis 3.
-Änderungen erscheinen beim übernächsten Öffnen der App mit Internet.
 
 ## Tests
 
-`node tests/test.js 300` prüft die Wortliste und 300 frisch erzeugte Rätsel.
+`node tests/test.js 300` prüft Wortliste, Handschrifterkennung, Version und 300 frisch erzeugte Rätsel.
 
 
+
+## Handschrifterkennung
+
+`model.bin` ist ein kleines neuronales Netz, trainiert mit EMNIST (Cohen, Afshar, Tapson, van Schaik 2017, [arXiv:1702.05373](https://arxiv.org/abs/1702.05373)), abgeleitet aus der NIST Special Database 19.

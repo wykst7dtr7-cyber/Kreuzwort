@@ -39,6 +39,8 @@
   let idle = 0;
   let cellEls = [];
 
+  let lastWritten = null;           // zuletzt beschriebenes Feld
+
   const say = text => { $('message').textContent = text; };
   const wordsAt = k => game.puzzle.words.filter(w => w.cells.includes(k));
   const isFull = w => w.cells.every(k => game.letters[k]);
@@ -100,22 +102,39 @@
     const total = p.solution.filter(Boolean).length;
     $('progress').textContent = `${game.letters.filter(Boolean).length} von ${total} Feldern` +
       (store.solved ? ` · ${store.solved} gelöst` : '');
-    $('slots').replaceChildren(...(word ? word.cells : []).map((k, i) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'slot' + (k === cell ? ' now' : '') + (game.locked[k] ? ' good' : '') + (game.bad[k] ? ' bad' : '');
-      b.textContent = game.letters[k];
-      b.setAttribute('aria-label', `Buchstabe ${i + 1}: ${game.letters[k] || 'leer'}`);
-      b.onclick = () => {
-        if (erasing) { wipe(k); return; }
-        single = true; cell = k; startInput();
-        say(game.locked[k] ? 'Dieser Buchstabe stimmt schon.' : 'Schreib jetzt nur diesen einen Buchstaben.');
-        draw();
-      };
-      return b;
-    }));
+    drawSlots();
     $('clue-no').textContent = word ? `${word.number} ${word.dir === 'across' ? 'waagerecht' : 'senkrecht'}` : '';
     $('clue-text').textContent = word ? `${word.clue} (${word.answer.length})` : 'Tippe ein Feld oder einen Hinweis an.';
+  }
+
+  let slotWord = null;
+  function drawSlots() {
+    if (slotWord !== word) {
+      slotWord = word;
+      $('slots').style.setProperty('--n', word ? word.cells.length : 1);
+      $('slots').replaceChildren(...(word ? word.cells : []).map(k => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.dataset.k = k;
+        b.append(document.createElement('span'));
+        b.onclick = () => tapSlot(k);
+        return b;
+      }));
+    }
+    [...$('slots').children].forEach((b, i) => {
+      const k = word.cells[i];
+      const inking = b.classList.contains('inking') ? ' inking' : '';
+      b.className = 'slot' + (k === cell ? ' now' : '') + (game.locked[k] ? ' good' : '') + (game.bad[k] ? ' bad' : '') + inking;
+      b.firstChild.textContent = game.letters[k];
+      b.setAttribute('aria-label', `Buchstabe ${i + 1}: ${game.letters[k] || 'leer'}`);
+    });
+  }
+
+  function tapSlot(k) {
+    if (erasing) { wipe(k); return; }
+    single = true; cell = k; startInput();
+    say(game.locked[k] ? 'Dieser Buchstabe stimmt schon.' : '');
+    draw();
   }
 
   // ---------- Auswahl ----------
@@ -153,23 +172,128 @@
     const c = el && el.closest('.cell');
     return c ? +c.dataset.k : null;
   };
-  let rubbing = false;
-  $('grid').addEventListener('pointerdown', e => {
-    if (!game) return;
-    const k = cellFrom(e);
-    if (k === null) return;
-    e.preventDefault();
-    if (erasing) { rubbing = true; wipe(k); return; }
-    tapCell(k);
-    // Mit Maus/Tastatur direkt lostippen; bei Pencil und Finger soll keine Bildschirmtastatur aufgehen.
-    if (e.pointerType === 'mouse') input.focus();
+
+  // ---------- Pencil, Finger, Maus ----------
+  // Pencil schreibt direkt in die Kästchen, Finger und Maus wählen nur aus.
+  const ink = window.createInk({
+    surfaces: [$('grid'), $('slots')],
+    onTap: (k, surface) => surface === $('slots') ? tapSlot(k) : tapCell(k),
+    onWide: () => say('Schreib in jedes Kästchen einen einzelnen Buchstaben.'),
+    mayWrite: k => { if (game.locked[k]) say('Dieser Buchstabe stimmt schon.'); return !game.locked[k]; },
+    onLetter: writeLetter
   });
+
+  /** Zum beschriebenen Feld das passende Wort markieren. */
+  function follow(k) {
+    if (!word || !word.cells.includes(k)) {
+      const options = wordsAt(k);
+      word = options.find(w => lastWritten !== null && w.cells.includes(lastWritten)) || options[0];
+    }
+    lastWritten = k; cell = k; single = false;
+  }
+
+  function writeLetter(k, guesses) {
+    if (!guesses) { say('Die Handschrifterkennung lädt noch. Versuch es gleich nochmal.'); return; }
+    follow(k);
+    setLetter(k, guesses[0].letter);
+    // Unsicher? Dann die nächstbesten Buchstaben zum Antippen anbieten.
+    if (guesses[0].p < 0.8 && !game.done) {
+      say(`${guesses[0].letter} erkannt. Oder doch:`);
+      for (const g of guesses.slice(1, 4)) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'alt';
+        b.textContent = g.letter;
+        b.onclick = () => { say(''); cell = k; setLetter(k, g.letter); };
+        $('message').append(b);
+      }
+    }
+  }
+
+  function setLetter(k, letter) {
+    if (game.locked[k]) return;
+    game.letters[k] = letter; game.bad[k] = 0;
+    startInput(); say(''); save(); draw(); checkSoon(500);
+  }
+
+  let rubbing = false, penDown = false, penSeen = false, penLast = -Infinity, touch = null;
+  const palm = () => penDown || performance.now() - penLast < 800;
+
+  for (const surface of [$('grid'), $('slots')]) {
+    surface.addEventListener('pointerdown', e => {
+      if (!game) return;
+      const inGrid = surface === $('grid');
+      if (e.pointerType === 'pen') {
+        penSeen = penDown = true; touch = null;
+        e.preventDefault();
+        if (!erasing) { ink.start(e, surface); return; }
+        const el = e.target.closest('[data-k]');
+        rubbing = inGrid;
+        if (el) wipe(+el.dataset.k);
+        return;
+      }
+      if (!inGrid) return; // Finger und Maus auf dem Streifen: normaler Klick
+      const k = cellFrom(e);
+      if (k === null) return;
+      if (e.pointerType === 'mouse') {
+        e.preventDefault();
+        if (document.activeElement && document.activeElement !== input) document.activeElement.blur();
+        if (erasing) { rubbing = true; wipe(k); } else tapCell(k);
+        return;
+      }
+      if (palm()) return; // aufgelegter Handballen
+      if (erasing && !penSeen) { rubbing = true; wipe(k); return; }
+      touch = { id: e.pointerId, k, x: e.clientX, y: e.clientY, t: performance.now() };
+    });
+  }
   addEventListener('pointermove', e => {
-    if (!rubbing) return;
+    if (e.pointerType === 'pen') ink.move(e);
+    if (!rubbing || (e.pointerType === 'touch' && penSeen)) return;
     const k = cellFrom(e);
     if (k !== null) wipe(k);
   });
-  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => { rubbing = false; });
+  for (const type of ['pointerup', 'pointercancel']) {
+    addEventListener(type, e => {
+      if (e.pointerType === 'pen') { penDown = false; penLast = performance.now(); ink.end(e); }
+      if (e.pointerType !== 'touch' || !penSeen) rubbing = false;
+      if (e.pointerType === 'pen') rubbing = false;
+      if (touch && e.pointerId === touch.id) {
+        const t = touch;
+        touch = null;
+        if (type === 'pointerup' && !palm() && performance.now() - t.t < 500 && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 12) {
+          if (erasing) wipe(t.k); else tapCell(t.k);
+        }
+      }
+    });
+  }
+
+  // Echte Tastatur: direkt ins markierte Wort tippen
+  addEventListener('keydown', e => {
+    if (!game || !word || e.metaKey || e.ctrlKey || e.altKey || $('dialog').open || e.target === input) return;
+    const at = word.cells.indexOf(cell);
+    if (/^[a-zäöüß]$/i.test(e.key)) {
+      let i = at >= 0 ? at : Math.max(0, word.cells.findIndex(k => !game.letters[k]));
+      for (const letter of normalize(e.key)) {
+        if (i >= word.cells.length) break;
+        const k = word.cells[i++];
+        cell = word.cells[Math.min(i, word.cells.length - 1)];
+        setLetter(k, letter);
+      }
+      draw();
+    } else if (e.key === 'Backspace') {
+      e.preventDefault();
+      const k = at < 0 ? word.cells[word.cells.length - 1] : !game.letters[cell] && at > 0 ? word.cells[at - 1] : cell;
+      cell = k; wipe(k); draw();
+    }
+  });
+
+  // Schreibzeile (Scribble oder Bildschirmtastatur) als Alternative
+  function applyLine() {
+    document.body.classList.toggle('with-line', !!store.line);
+    $('line').setAttribute('aria-pressed', !!store.line);
+  }
+  $('line').onclick = () => { store.line = !store.line; save(); startInput(); applyLine(); };
+  applyLine();
 
   // ---------- Schreiben ----------
   // Scribble liefert den Text stückweise. Das Feld selbst wird dabei nicht angefasst,
@@ -189,10 +313,10 @@
     save(); draw();
     if (typed.length >= targets.length) {
       // Kurz warten, dann das Feld frei machen, damit ein neuer Versuch von vorn beginnt.
-      idle = setTimeout(() => { single = false; startInput(); draw(); finishCheck(); }, 1500);
+      idle = setTimeout(() => { single = false; startInput(); draw(); checkAll(); }, 1200);
     }
   });
-  input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('check').click(); } });
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); checkAll(); } });
 
   // ---------- Werkzeuge ----------
   function wipe(k) {
@@ -203,6 +327,7 @@
 
   $('clear').onclick = () => {
     if (!word) return;
+    ink.clear();
     word.cells.forEach(k => { if (!game.locked[k]) { game.letters[k] = ''; game.bad[k] = 0; } });
     single = false;
     startInput(); say(''); save(); draw();
@@ -213,20 +338,28 @@
     $('erase').setAttribute('aria-pressed', erasing);
     document.body.classList.toggle('erasing', erasing);
     say(erasing ? 'Radierer an: über Felder tippen oder streichen.' : '');
+    ink.clear();
   };
 
-  $('check').onclick = () => {
-    if (!word) { say('Wähl zuerst ein Wort aus.'); return; }
-    const filled = word.cells.filter(k => game.letters[k]);
-    if (!filled.length) { say('Hier steht noch nichts.'); return; }
-    const wrong = filled.filter(k => !isRight(k));
-    wrong.forEach(k => { game.bad[k] = 1; });
-    single = false; startInput();
-    if (wrong.length) say(wrong.length === 1 ? '1 Buchstabe stimmt nicht.' : `${wrong.length} Buchstaben stimmen nicht.`);
-    else if (filled.length < word.cells.length) say('Bis hierhin richtig, es fehlt aber noch was.');
-    else { word.cells.forEach(k => { game.locked[k] = 1; }); say('Richtig!'); }
-    save(); draw(); finishCheck();
-  };
+  // Volle Wörter werden von allein geprüft: richtig = grün und fest, falsche Buchstaben = rot.
+  let checkTimer = 0;
+  function checkSoon(ms) { clearTimeout(checkTimer); checkTimer = setTimeout(checkAll, ms); }
+
+  function checkAll() {
+    clearTimeout(checkTimer);
+    if (!game || game.done) return;
+    let solved = 0, wrong = 0;
+    for (const w of game.puzzle.words) {
+      if (!isFull(w) || w.cells.every(k => game.locked[k])) continue;
+      const bad = w.cells.filter(k => !isRight(k));
+      if (!bad.length) { w.cells.forEach(k => { game.locked[k] = 1; }); solved++; }
+      for (const k of bad) if (!game.bad[k]) { game.bad[k] = 1; wrong++; }
+    }
+    if (solved) say('Richtig!');
+    else if (wrong && !$('message').querySelector('.alt')) say(wrong === 1 ? '1 Buchstabe stimmt nicht.' : `${wrong} Buchstaben stimmen nicht.`);
+    if (solved || wrong) { save(); draw(); }
+    finishCheck();
+  }
 
   $('reveal').onclick = () => {
     if (!word) { say('Wähl zuerst ein Wort aus.'); return; }
@@ -235,15 +368,13 @@
     const k = open.includes(cell) ? cell : open[0];
     game.letters[k] = game.puzzle.solution[k];
     game.locked[k] = 1; game.bad[k] = 0;
-    single = false; startInput(); say(''); save(); draw(); finishCheck();
+    single = false; startInput(); say(''); save(); draw(); checkAll();
   };
 
   function finishCheck() {
     if (game.done) return;
     const all = game.puzzle.solution.map((s, k) => k).filter(k => game.puzzle.solution[k]);
-    if (!all.every(k => game.letters[k])) return;
-    const wrong = all.filter(k => !isRight(k)).length;
-    if (wrong) { say('Alles ausgefüllt, aber irgendwo steckt noch ein Fehler.'); return; }
+    if (!all.every(isRight)) return;
     game.done = true;
     all.forEach(k => { game.locked[k] = 1; });
     store.solved = (store.solved || 0) + 1;
@@ -263,14 +394,15 @@
 
   function newGame() {
     if (!words) { say('Die Wortliste fehlt. Öffne die App einmal mit Internet.'); return; }
-    clearTimeout(idle);
+    clearTimeout(idle); clearTimeout(checkTimer);
     let puzzle;
     try { puzzle = generate(words, { recent: store.recent }); }
     catch (e) { say('Das hat nicht geklappt. Tipp nochmal auf „Neues Rätsel“.'); return; }
     const n = puzzle.solution.length;
     game = store.game = { puzzle, letters: Array(n).fill(''), locked: Array(n).fill(0), bad: Array(n).fill(0), done: false };
-    store.recent = puzzle.words.map(w => w.answer).concat(store.recent || []).slice(0, 150);
-    word = null; cell = null; single = false;
+    store.recent = puzzle.words.map(w => w.answer).concat(store.recent || []).slice(0, 300);
+    word = null; cell = null; single = false; lastWritten = null;
+    ink.clear();
     if (erasing) $('erase').click();
     build(); select(puzzle.words[0], null); save();
   }
@@ -281,9 +413,32 @@
     } else newGame();
   };
 
+  // ---------- Updates ----------
+  // Der Service Worker lädt neue Versionen komplett im Hintergrund. Sobald eine bereit ist,
+  // lädt die App neu: direkt nach dem Öffnen von allein, mitten im Rätseln erst auf Tippen.
+  function startUpdates() {
+    if (!('serviceWorker' in navigator)) return;
+    let fresh = performance.now(), touched = false;
+    const hadVersion = !!navigator.serviceWorker.controller;
+    addEventListener('pointerdown', () => { touched = true; }, true);
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) return;
+        fresh = performance.now(); touched = false;
+        reg.update().catch(() => {});
+      });
+    }).catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadVersion) return; // allererste Installation
+      if (!touched && performance.now() - fresh < 15000) location.reload();
+      else $('update').hidden = false;
+    });
+    $('update').onclick = () => location.reload();
+  }
+
   // ---------- Start ----------
-  if (game) { build(); select(game.puzzle.words[0], null); }
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (game) { build(); select(game.puzzle.words[0], null); checkAll(); }
+  startUpdates();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   try { words = await (await fetch('words.json')).json(); } catch (e) { /* Hinweis kommt in newGame */ }
   if (!game) newGame();

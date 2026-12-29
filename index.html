@@ -19,6 +19,7 @@
 <header>
   <h1><img src="logo.svg" alt="checkst du?"></h1>
   <p id="progress" aria-live="polite"></p>
+  <button id="update" class="primary" type="button" hidden>Update laden</button>
   <button id="theme" class="quiet" type="button">Dunkel</button>
   <button id="new" type="button">Neues Rätsel</button>
 </header>
@@ -32,12 +33,12 @@
     <div class="writebox">
       <input id="write" type="text" lang="de" aria-label="Wort schreiben" placeholder="Wort hier schreiben"
         autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
-      <button id="clear" type="button" class="quiet" aria-label="Wort leeren">Leeren</button>
     </div>
     <div class="tools">
-      <button id="check" type="button">Wort prüfen</button>
       <button id="reveal" type="button">Buchstabe aufdecken</button>
       <button id="erase" type="button" aria-pressed="false">Radierer</button>
+      <button id="clear" type="button">Wort leeren</button>
+      <button id="line" type="button" aria-pressed="false">Schreibzeile</button>
     </div>
     <p id="message" role="status"></p>
   </section>
@@ -58,6 +59,8 @@
 </dialog>
 
 <script src="generator.js"></script>
+<script src="recognizer.js"></script>
+<script src="ink.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

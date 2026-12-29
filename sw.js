@@ -1,28 +1,49 @@
-// Offline-Cache: sofort aus dem Cache antworten, im Hintergrund aktualisieren.
-// Neue Versionen erscheinen dadurch beim übernächsten Öffnen.
-const CACHE = 'kreuzwort-4';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'generator.js', 'words.json', 'manifest.webmanifest', 'logo.svg',
-  'apple-touch-icon.png', 'checkstdu-180.png', 'checkstdu-192.png', 'checkstdu-512.png'];
+// Offline-Cache mit Versionen. Nicht von Hand ändern: "node tools/release.js" trägt die Prüfsummen ein.
+// Ändert sich eine Datei, lädt das iPad die neue Version komplett und tauscht sie auf einmal aus.
+const FILES = {
+  'index.html': 'be5648aa08a30285',
+  'style.css': '0377eab569df64cb',
+  'app.js': '5b2572a72529d457',
+  'ink.js': 'e6cc9a1611f1395f',
+  'generator.js': '31770dafb31c024c',
+  'recognizer.js': '8c9fed4dbab0b9c7',
+  'model.bin': '9d15efb019114c60',
+  'words.json': 'fd6ec38464505065',
+  'manifest.webmanifest': 'bba30bb8c8bb28b9',
+  'logo.svg': '07176db5d336faa7',
+  'apple-touch-icon.png': 'ad45dcef9f77c580',
+  'checkstdu-180.png': 'ad45dcef9f77c580',
+  'checkstdu-192.png': 'd447c1e845d11884',
+  'checkstdu-512.png': '8ef8b3c753bf157f'
+};
+const PREFIX = 'kreuzwort-';
+const CACHE = PREFIX + Object.values(FILES).join('').replace(/(.{4}).{12}/g, '$1');
+
+async function load(cache, path, sum) {
+  const res = await fetch(path, { cache: 'reload' });
+  if (!res.ok) throw new Error(path + ' ' + res.status);
+  const hash = await crypto.subtle.digest('SHA-256', await res.clone().arrayBuffer());
+  const hex = [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('');
+  // Passt eine Datei noch nicht (halb verteiltes Update), bricht die Installation ab und die alte Version bleibt.
+  if (!hex.startsWith(sum)) throw new Error('Falsche Version: ' + path);
+  await cache.put(path === 'index.html' ? './' : path, res);
+}
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE)
-    .then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))
+    .then(cache => Promise.all(Object.entries(FILES).map(([path, sum]) => load(cache, path, sum))))
     .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   // Nur eigene alte Caches löschen: auf github.io teilen sich alle Projekte eine Domain.
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k.startsWith('kreuzwort-') && k !== CACHE).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k.startsWith(PREFIX) && k !== CACHE).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope)) return;
-  e.respondWith((async () => {
-    const cache = await caches.open(CACHE);
-    const hit = await cache.match(e.request, { ignoreSearch: true });
-    const fresh = fetch(e.request.url, { cache: 'no-cache' })
-      .then(r => { if (r.ok) return cache.put(e.request, r.clone()).then(() => r); return r; });
-    if (hit) { e.waitUntil(fresh.catch(() => {})); return hit; }
-    return fresh;
-  })());
+  const home = e.request.mode === 'navigate';
+  e.respondWith(caches.open(CACHE)
+    .then(cache => cache.match(home ? './' : e.request, { ignoreSearch: true }))
+    .then(hit => hit || fetch(e.request)));
 });

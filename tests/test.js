@@ -16,6 +16,18 @@ for (const w of words) {
 }
 assert.strictEqual(G.normalize('Köln größe Ä ß é'), 'KOELNGROESSEAESSE');
 
+// Handschrift: Buchstaben von Personen, die nicht im Training waren
+const H = require('../recognizer.js');
+const raw = fs.readFileSync(path.join(__dirname, '../model.bin'));
+const model = H.parse(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
+const letters = JSON.parse(fs.readFileSync(path.join(__dirname, 'letters.json'), 'utf8'));
+const right = letters.filter(([l, s]) => H.classify(model, H.rasterize(s))[0].letter === l).length / letters.length;
+console.log(`Handschrift: ${(right * 100).toFixed(1)} % von ${letters.length} fremden Buchstaben erkannt`);
+assert(right > 0.88, 'Handschrifterkennung zu schlecht');
+
+// Version in sw.js passt zu den Dateien
+require('child_process').execFileSync(process.execPath, [path.join(__dirname, '../tools/release.js'), '--check'], { stdio: 'inherit' });
+
 // Rätsel
 const count = +process.argv[2] || 300;
 const stats = { n: [], x: [], ms: [], size: [] };
