@@ -1,4 +1,4 @@
-# Kreuzwort
+# checkst du?
 
 Kreuzworträtsel fürs iPad, gelöst mit dem Apple Pencil. Reines HTML/CSS/JS, läuft offline.
 
@@ -22,3 +22,5 @@ Pencil: In **Einstellungen → Apple Pencil** muss **Kritzeln** (Scribble) an se
 ## Tests
 
 `node tests/test.js 300` prüft die Wortliste und 300 frisch erzeugte Rätsel.
+
+
