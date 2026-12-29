@@ -23,7 +23,7 @@ const model = H.parse(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.leng
 const letters = JSON.parse(fs.readFileSync(path.join(__dirname, 'letters.json'), 'utf8'));
 const right = letters.filter(([l, s]) => H.classify(model, H.rasterize(s))[0].letter === l).length / letters.length;
 console.log(`Handschrift: ${(right * 100).toFixed(1)} % von ${letters.length} fremden Buchstaben erkannt`);
-assert(right > 0.88, 'Handschrifterkennung zu schlecht');
+assert(right > 0.93, 'Handschrifterkennung zu schlecht');
 
 // Version in sw.js passt zu den Dateien
 require('child_process').execFileSync(process.execPath, [path.join(__dirname, '../tools/release.js'), '--check'], { stdio: 'inherit' });

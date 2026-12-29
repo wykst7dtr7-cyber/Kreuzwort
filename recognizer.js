@@ -5,10 +5,6 @@
   const N = 28, S = 4, M = N * S, RADIUS = 1.2 * S;
   const SHAPES = [[1, 16], [16, 16], [16, 32], [32, 32]];
 
-  // Wie oft A-Z in der Wortliste vorkommen (Promille). Hilft bei Zweifelsfällen wie U/V oder O/Q.
-  const COMMON = [113, 30, 26, 33, 121, 18, 28, 34, 75, 8, 30, 59, 44, 74, 70, 29, 5, 74, 59, 58, 35, 10, 14, 7, 15, 14];
-  const TRUST = 0.5;
-
   /** Striche ([[x, y], …]) auf ein 28x28-Bild zeichnen: längste Seite 20 Pixel, mittig. */
   function rasterize(strokes) {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -98,7 +94,7 @@
     x = conv(x, 14, 16, 32, layers[2]);
     x = pool(conv(x, 14, 32, 32, layers[3]), 14, 32);
     x = dense(x, 64, layers[4]).map(v => Math.max(0, v));
-    x = dense(x, 26, layers[5]).map((v, i) => v + TRUST * Math.log(COMMON[i]));
+    x = dense(x, 26, layers[5]);
     const top = Math.max(...x), e = Array.from(x, v => Math.exp(v - top)), sum = e.reduce((a, v) => a + v);
     return e.map((v, i) => ({ letter: String.fromCharCode(65 + i), p: v / sum })).sort((a, b) => b.p - a.p);
   }

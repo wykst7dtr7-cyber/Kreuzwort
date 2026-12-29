@@ -19,7 +19,7 @@ Wer lieber Apples Kritzeln (Scribble) oder die Bildschirmtastatur nutzt, schalte
 
 ## Updates
 
-1. Dateien ändern.
+1. Dateien ändern. Alles auf `main` ist sofort live.
 2. `node tools/release.js` trägt die neue Version in `sw.js` ein.
 3. Hochladen. Das iPad holt sich die neue Version beim nächsten Öffnen mit Internet von selbst.
 
