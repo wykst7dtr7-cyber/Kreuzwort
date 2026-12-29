@@ -1,10 +1,10 @@
 // Offline-Cache mit Versionen. Nicht von Hand ändern: "node tools/release.js" trägt die Prüfsummen ein.
 // Ändert sich eine Datei, lädt das iPad die neue Version komplett und tauscht sie auf einmal aus.
 const FILES = {
-  'index.html': 'be5648aa08a30285',
-  'style.css': '0377eab569df64cb',
-  'app.js': '5b2572a72529d457',
-  'ink.js': 'e6cc9a1611f1395f',
+  'index.html': '9045ca77320cfe59',
+  'style.css': '2f0d1e39c12c5dc9',
+  'app.js': '57094991f441b913',
+  'ink.js': '813a5f1d1d8e5596',
   'generator.js': '31770dafb31c024c',
   'recognizer.js': 'c78efb999aeded9e',
   'model.bin': 'e4d9fa97cbb7cc06',

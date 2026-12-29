@@ -152,6 +152,8 @@ window.createInk = function ({ surfaces, onTap, onLetter, onWide, mayWrite }) {
       repaint();
     },
     end(e) { if (stroke && e.pointerId === stroke.id) { if (e.type === 'pointerup') finish(); else { stroke = null; schedule(null); repaint(); } } },
+    /** Noch nicht gelesene Tinte sofort auswerten */
+    flush() { for (const g of [...groups.values()]) if (!g.read) { clearTimeout(g.timer); read(g); } },
     clear() { stroke = null; for (const g of [...groups.values()]) drop(g); }
   };
 };

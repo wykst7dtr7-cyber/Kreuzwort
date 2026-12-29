@@ -8,8 +8,23 @@
   // ---------- Speicher ----------
   let store = {};
   try { store = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* neu anfangen */ }
+  // Jedes Rätsel liegt unter einem eigenen Schlüssel, store.ids kennt alle (neuestes zuerst).
+  const gameKey = id => `${KEY}-raetsel-${id}`;
+  function loadGame(id) {
+    try { return JSON.parse(localStorage.getItem(gameKey(id))); } catch (e) { return null; }
+  }
+  function writeGame(g) { localStorage.setItem(gameKey(g.id), JSON.stringify(g)); }
+
+  let savedLetters = '';
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(store)); }
+    try {
+      if (game) {
+        const now = game.letters.join();
+        if (now !== savedLetters) { game.updated = Date.now(); savedLetters = now; }
+        writeGame(game);
+      }
+      localStorage.setItem(KEY, JSON.stringify(store));
+    }
     catch (e) { say('Speichern klappt gerade nicht. Ist der private Modus an?'); }
   }
 
@@ -30,7 +45,7 @@
 
   // ---------- Zustand ----------
   let words = null;
-  let game = store.game || null;    // { puzzle, letters, locked, bad, done }
+  let game = null;                  // offenes Rätsel: { id, no, puzzle, letters, locked, bad, done, updated }
   let word = null;                  // ausgewähltes Wort
   let cell = null;                  // zuletzt angetipptes Feld (Gitterindex)
   let single = false;               // nur dieses eine Feld beschreiben
@@ -100,8 +115,8 @@
       });
     }
     const total = p.solution.filter(Boolean).length;
-    $('progress').textContent = `${game.letters.filter(Boolean).length} von ${total} Feldern` +
-      (store.solved ? ` · ${store.solved} gelöst` : '');
+    $('progress').textContent = `Rätsel ${game.no} · ` +
+      (game.done ? 'gelöst' : `${game.letters.filter(Boolean).length} von ${total} Feldern`);
     drawSlots();
     $('clue-no').textContent = word ? `${word.number} ${word.dir === 'across' ? 'waagerecht' : 'senkrecht'}` : '';
     $('clue-text').textContent = word ? `${word.clue} (${word.answer.length})` : 'Tippe ein Feld oder einen Hinweis an.';
@@ -377,41 +392,171 @@
     if (!all.every(isRight)) return;
     game.done = true;
     all.forEach(k => { game.locked[k] = 1; });
-    store.solved = (store.solved || 0) + 1;
+    if (!game.counted) { store.solved = (store.solved || 0) + 1; game.counted = true; }
     save(); draw();
-    ask('Gelöst!', `Alle ${game.puzzle.words.length} Wörter stimmen.`, 'Neues Rätsel', 'Gitter anschauen', newGame);
+    ask('Gelöst!', `Alle ${game.puzzle.words.length} Wörter stimmen.`, [
+      ['Neues Rätsel', newGame, 'primary'], ['Gitter ansehen'], ['Zur Übersicht', showHome]
+    ]);
   }
 
-  function ask(title, text, yes, no, action) {
+  /** Dialog mit Knöpfen: [Text, Aktion, Klasse]. Ohne Aktion schließt der Knopf nur. */
+  function ask(title, text, buttons) {
     $('dialog-title').textContent = title;
     $('dialog-text').textContent = text;
-    $('dialog-yes').textContent = yes;
-    $('dialog-no').textContent = no;
-    $('dialog-yes').onclick = () => { $('dialog').close(); action(); };
-    $('dialog-no').onclick = () => $('dialog').close();
-    $('dialog').showModal();
+    $('dialog-buttons').replaceChildren(...buttons.map(([label, action, look]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = look || '';
+      b.textContent = label;
+      b.onclick = () => { $('dialog').close(); if (action) action(); };
+      return b;
+    }));
+    if (!$('dialog').open) $('dialog').showModal();
   }
 
-  function newGame() {
-    if (!words) { say('Die Wortliste fehlt. Öffne die App einmal mit Internet.'); return; }
+  // ---------- Rätsel öffnen ----------
+  function openGame(g) {
     clearTimeout(idle); clearTimeout(checkTimer);
-    let puzzle;
-    try { puzzle = generate(words, { recent: store.recent }); }
-    catch (e) { say('Das hat nicht geklappt. Tipp nochmal auf „Neues Rätsel“.'); return; }
-    const n = puzzle.solution.length;
-    game = store.game = { puzzle, letters: Array(n).fill(''), locked: Array(n).fill(0), bad: Array(n).fill(0), done: false };
-    store.recent = puzzle.words.map(w => w.answer).concat(store.recent || []).slice(0, 300);
+    game = g;
+    savedLetters = g.letters.join();
     word = null; cell = null; single = false; lastWritten = null;
     ink.clear();
     if (erasing) $('erase').click();
-    build(); select(puzzle.words[0], null); save();
+    document.body.classList.remove('at-home');
+    build(); select(g.puzzle.words[0], null); checkAll();
   }
 
-  $('new').onclick = () => {
-    if (game && !game.done && game.letters.some(Boolean)) {
-      ask('Neues Rätsel?', 'Dein aktuelles Rätsel ist dann weg.', 'Neues Rätsel', 'Weiter lösen', newGame);
-    } else newGame();
-  };
+  function newGame() {
+    const fail = text => ask('Kein neues Rätsel', text, [['Okay', null, 'primary']]);
+    if (!words) { fail('Die Wortliste fehlt. Öffne die App einmal mit Internet.'); return; }
+    let puzzle;
+    try { puzzle = generate(words, { recent: store.recent }); }
+    catch (e) { fail('Das hat nicht geklappt. Versuch es einfach nochmal.'); return; }
+    // Nie angefangene Rätsel nicht ansammeln
+    for (const g of store.ids.map(loadGame)) if (g && !g.done && !g.counted && !g.letters.some(Boolean)) forget(g.id);
+    const n = puzzle.solution.length;
+    store.count = (store.count || 0) + 1;
+    const g = {
+      id: Date.now().toString(36), no: store.count, updated: Date.now(), done: false, puzzle,
+      letters: Array(n).fill(''), locked: Array(n).fill(0), bad: Array(n).fill(0)
+    };
+    store.ids.unshift(g.id);
+    store.recent = puzzle.words.map(w => w.answer).concat(store.recent || []).slice(0, 300);
+    openGame(g); save();
+  }
+
+  function forget(id) {
+    localStorage.removeItem(gameKey(id));
+    store.ids = store.ids.filter(x => x !== id);
+  }
+
+  function restart(g) {
+    for (const [list, empty] of [[g.letters, ''], [g.locked, 0], [g.bad, 0]]) list.fill(empty);
+    g.done = false;
+    openGame(g); save();
+  }
+
+  // ---------- Übersicht ----------
+  const filled = g => g.letters.filter(Boolean).length;
+  const size = g => g.puzzle.solution.filter(Boolean).length;
+
+  function when(time) {
+    const day = t => new Date(t).setHours(0, 0, 0, 0);
+    const days = Math.round((day(Date.now()) - day(time)) / 864e5);
+    if (days <= 0) return 'Heute';
+    if (days === 1) return 'Gestern';
+    return new Date(time).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
+  }
+
+  /** Kleines Abbild des Gitters: leere und ausgefüllte Felder, ohne Buchstaben. */
+  function preview(g) {
+    const { rows, cols, solution } = g.puzzle;
+    const path = test => solution.map((s, k) => s && test(k)
+      ? `M${k % cols + 0.05} ${Math.floor(k / cols) + 0.05}h.9v.9h-.9z` : '').join('');
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', `0 0 ${cols} ${rows}`);
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('class', 'preview');
+    for (const [name, test] of [['open', k => !g.letters[k]], ['fill', k => g.letters[k]]]) {
+      const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      p.setAttribute('class', name);
+      p.setAttribute('d', path(test));
+      svg.append(p);
+    }
+    return svg;
+  }
+
+  function choose(g) {
+    const name = `Rätsel ${g.no}`;
+    const remove = ['Löschen', () => ask(`${name} löschen?`, 'Das lässt sich nicht rückgängig machen.', [
+      ['Löschen', () => { forget(g.id); save(); showHome(); }, 'danger'], ['Behalten']
+    ]), 'quiet'];
+    if (g.done) {
+      ask(name, 'Dieses Rätsel hast du gelöst. Willst du es so lassen oder nochmal von vorn beginnen?', [
+        ['Gelöstes Gitter ansehen', () => openGame(g), 'primary'], ['Von vorn beginnen', () => restart(g)], remove
+      ]);
+    } else if (filled(g)) {
+      ask(name, `${filled(g)} von ${size(g)} Feldern sind ausgefüllt. Willst du beim gleichen Stand weitermachen oder von vorn beginnen?`, [
+        ['Weitermachen', () => openGame(g), 'primary'], ['Von vorn beginnen', () => restart(g)], remove
+      ]);
+    } else openGame(g);
+  }
+
+  function tile(g) {
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tile' + (g.done ? ' done' : '');
+    const text = (tag, content) => Object.assign(document.createElement(tag), { textContent: content });
+    const status = g.done ? `Gelöst · ${when(g.updated)}` : filled(g) ? `${filled(g)} von ${size(g)} Feldern` : 'Noch leer';
+    const frame = document.createElement('span');
+    frame.className = 'frame';
+    frame.append(preview(g));
+    b.append(frame, text('strong', `Rätsel ${g.no}`), text('small', status));
+    b.onclick = () => choose(g);
+    li.append(b);
+    return li;
+  }
+
+  function showHome() {
+    if (game) {
+      ink.flush();
+      checkAll();
+      if ($('dialog').open) return; // gerade gelöst: erst gratulieren
+      save();
+    }
+    clearTimeout(idle); clearTimeout(checkTimer);
+    game = null; word = null; cell = null;
+    document.body.classList.add('at-home');
+    $('progress').textContent = '';
+
+    const all = store.ids.map(loadGame).filter(Boolean).sort((a, b) => b.updated - a.updated);
+    const open = all.filter(g => !g.done), done = all.filter(g => g.done);
+    const last = open[0];
+    $('resume').hidden = !last;
+    $('home').classList.toggle('first', !last);
+    if (last) {
+      const share = filled(last) / size(last);
+      $('resume-title').textContent = `Rätsel ${last.no}`;
+      $('resume-text').textContent = filled(last) ? `${filled(last)} von ${size(last)} Feldern ausgefüllt` : `${last.puzzle.words.length} Wörter, noch leer`;
+      $('resume-bar').style.setProperty('--share', share);
+      $('resume-preview').replaceChildren(preview(last));
+      $('continue').textContent = filled(last) ? 'Weiterlösen' : 'Loslegen';
+      $('continue').onclick = () => openGame(last);
+      $('options').hidden = !filled(last);
+      $('options').onclick = () => choose(last);
+    }
+    const others = open.slice(1); // das letzte steht schon groß oben
+    $('open-section').hidden = !others.length;
+    $('open-list').replaceChildren(...others.map(tile));
+    $('done-section').hidden = !done.length;
+    $('done-count').textContent = done.length;
+    $('done-list').replaceChildren(...done.map(tile));
+    $('home').scrollTop = 0;
+  }
+
+  $('new').onclick = newGame;
+  $('back').onclick = showHome;
 
   // ---------- Updates ----------
   // Der Service Worker lädt neue Versionen komplett im Hintergrund. Sobald eine bereit ist,
@@ -433,13 +578,31 @@
       if (!touched && performance.now() - fresh < 15000) location.reload();
       else $('update').hidden = false;
     });
-    $('update').onclick = () => location.reload();
+    $('update').onclick = () => {
+      if (game) { ink.flush(); save(); sessionStorage.setItem('offen', game.id); } // danach im selben Rätsel weiter
+      location.reload();
+    };
   }
 
   // ---------- Start ----------
-  if (game) { build(); select(game.puzzle.words[0], null); checkAll(); }
+  if (!store.ids) {
+    // Umzug von der ersten Version, die nur ein einziges Rätsel kannte
+    store.ids = [];
+    store.count = store.solved || 0;
+    if (store.game) {
+      const old = store.game, done = !!old.done;
+      if (!done) store.count++;
+      const g = Object.assign(old, { id: Date.now().toString(36), no: Math.max(1, store.count), updated: Date.now(), counted: done });
+      try { writeGame(g); store.ids.push(g.id); delete store.game; } catch (e) { store.ids = null; }
+    }
+    save();
+  }
+  const reopen = sessionStorage.getItem('offen');
+  sessionStorage.removeItem('offen');
+  const again = reopen && loadGame(reopen);
+  showHome();
+  if (again) openGame(again);
   startUpdates();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   try { words = await (await fetch('words.json')).json(); } catch (e) { /* Hinweis kommt in newGame */ }
-  if (!game) newGame();
 })();

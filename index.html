@@ -15,14 +15,45 @@
 <link rel="icon" href="checkstdu-192.png">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="at-home">
 <header>
+  <button id="back" type="button">Übersicht</button>
   <h1><img src="logo.svg" alt="checkst du?"></h1>
   <p id="progress" aria-live="polite"></p>
   <button id="update" class="primary" type="button" hidden>Update laden</button>
   <button id="theme" class="quiet" type="button">Dunkel</button>
-  <button id="new" type="button">Neues Rätsel</button>
 </header>
+
+<div id="home">
+  <div class="home-inner">
+    <div class="start">
+      <section id="resume" class="resume" aria-labelledby="resume-title" hidden>
+        <div class="resume-info">
+          <p>Zuletzt gespielt</p>
+          <h2 id="resume-title"></h2>
+          <p id="resume-text"></p>
+          <div id="resume-bar" class="bar"></div>
+          <button id="continue" type="button" class="gold">Weiterlösen</button>
+          <button id="options" type="button" class="ghost">Optionen</button>
+        </div>
+        <div id="resume-preview"></div>
+      </section>
+      <section class="fresh" aria-labelledby="fresh-title">
+        <h2 id="fresh-title">Neues Rätsel</h2>
+        <p>Jedes Gitter wird frisch für dich gebaut, mit rund 20 Wörtern.</p>
+        <button id="new" type="button">Rätsel erstellen</button>
+      </section>
+    </div>
+    <section id="open-section" hidden>
+      <h2>Auch angefangen</h2>
+      <ul id="open-list" class="tiles"></ul>
+    </section>
+    <section id="done-section" hidden>
+      <h2>Gelöst <span id="done-count"></span></h2>
+      <ul id="done-list" class="tiles"></ul>
+    </section>
+  </div>
+</div>
 
 <main>
   <section class="gridwrap" aria-label="Rätselgitter"><div id="grid"></div></section>
@@ -52,10 +83,7 @@
 <dialog id="dialog">
   <h2 id="dialog-title"></h2>
   <p id="dialog-text"></p>
-  <div class="tools">
-    <button id="dialog-no" type="button" class="quiet"></button>
-    <button id="dialog-yes" type="button" class="primary"></button>
-  </div>
+  <div id="dialog-buttons"></div>
 </dialog>
 
 <script src="generator.js"></script>
