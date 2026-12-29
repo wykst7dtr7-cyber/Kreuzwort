@@ -1,8 +1,8 @@
 // Offline-Cache: sofort aus dem Cache antworten, im Hintergrund aktualisieren.
 // Neue Versionen erscheinen dadurch beim übernächsten Öffnen.
-const CACHE = 'kreuzwort-2';
+const CACHE = 'kreuzwort-3';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'generator.js', 'words.json', 'manifest.webmanifest', 'logo.svg',
-  'icon-180.png', 'icon-192.png', 'icon-512.png'];
+  'checkstdu-180.png', 'checkstdu-192.png', 'checkstdu-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE)
