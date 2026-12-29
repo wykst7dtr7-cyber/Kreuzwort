@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kreuzwort</title>
+<meta name="description" content="Kreuzworträtsel fürs iPad, gelöst mit dem Apple Pencil.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kreuzwort">
+<meta name="theme-color" content="#e8ecf2">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Kreuzwort</h1>
+  <p id="progress" aria-live="polite"></p>
+  <button id="theme" class="quiet" type="button">Dunkel</button>
+  <button id="new" type="button">Neues Rätsel</button>
+</header>
+
+<main>
+  <section class="gridwrap" aria-label="Rätselgitter"><div id="grid"></div></section>
+
+  <section class="panel" aria-label="Eingabe">
+    <p id="clue"><span id="clue-no"></span> <span id="clue-text">Tippe ein Feld oder einen Hinweis an.</span></p>
+    <div id="slots" aria-label="Buchstaben des Worts"></div>
+    <div class="writebox">
+      <input id="write" type="text" lang="de" aria-label="Wort schreiben" placeholder="Wort hier schreiben"
+        autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+      <button id="clear" type="button" class="quiet" aria-label="Wort leeren">Leeren</button>
+    </div>
+    <div class="tools">
+      <button id="check" type="button">Wort prüfen</button>
+      <button id="reveal" type="button">Buchstabe aufdecken</button>
+      <button id="erase" type="button" aria-pressed="false">Radierer</button>
+    </div>
+    <p id="message" role="status"></p>
+  </section>
+
+  <section class="clues" aria-label="Hinweise">
+    <div><h2>Waagerecht</h2><ol id="across"></ol></div>
+    <div><h2>Senkrecht</h2><ol id="down"></ol></div>
+  </section>
+</main>
+
+<dialog id="dialog">
+  <h2 id="dialog-title"></h2>
+  <p id="dialog-text"></p>
+  <div class="tools">
+    <button id="dialog-no" type="button" class="quiet"></button>
+    <button id="dialog-yes" type="button" class="primary"></button>
+  </div>
+</dialog>
+
+<script src="generator.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
