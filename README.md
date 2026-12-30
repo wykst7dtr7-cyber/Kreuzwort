@@ -41,6 +41,11 @@ Wörter, die dort vorkommen, nicht aus `words.json` löschen (der Test meldet es
 Wer was darf, steht in `firestore.rules`. Nach einer Änderung den Inhalt in der Firebase-Konsole unter Firestore Database → Regeln einfügen und veröffentlichen.
 Der Schlüssel in `net.js` ist kein Geheimnis, er gehört bei Firebase in die App.
 
+## Spielstand
+
+Liegt nur auf dem Gerät, doppelt: in localStorage und als Kopie in IndexedDB (`backup.js`). Beim Start gewinnt der neuere Stand, eine verlorene Kopie wird ersetzt.
+iPhone und iPad trennen den Speicher von Browser und App auf dem Home-Bildschirm. Unten auf der Übersicht steht, wo und seit wann der Spielstand besteht.
+
 ## Tests
 
 `node tests/test.js 300` prüft Wortliste, Handschrifterkennung, Version und 300 frisch erzeugte Rätsel.

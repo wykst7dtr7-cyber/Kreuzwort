@@ -6,6 +6,8 @@
   const input = $('write');
 
   // ---------- Speicher ----------
+  const backup = createBackup(KEY);
+  await backup.restore();
   let store = {};
   try { store = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { /* neu anfangen */ }
   // Jedes Rätsel liegt unter einem eigenen Schlüssel, store.ids kennt alle (neuestes zuerst).
@@ -13,7 +15,12 @@
   function loadGame(id) {
     try { return JSON.parse(localStorage.getItem(gameKey(id))); } catch (e) { return null; }
   }
-  function writeGame(g) { localStorage.setItem(gameKey(g.id), JSON.stringify(g)); }
+  function writeGame(g) {
+    g.saved = Date.now();
+    const text = JSON.stringify(g);
+    backup.write([[gameKey(g.id), text]]); // zuerst, damit auch bei vollem localStorage eine Kopie bleibt
+    localStorage.setItem(gameKey(g.id), text);
+  }
 
   let savedLetters = '';
   function save() {
@@ -23,7 +30,11 @@
         if (now !== savedLetters) { game.updated = Date.now(); savedLetters = now; }
         writeGame(game);
       }
-      localStorage.setItem(KEY, JSON.stringify(store));
+      store.since = store.since || Date.now();
+      store.saved = Date.now();
+      const text = JSON.stringify(store);
+      backup.write([[KEY, text]]);
+      localStorage.setItem(KEY, text);
     }
     catch (e) { say('Speichern klappt gerade nicht. Ist der private Modus an?'); }
   }
@@ -587,6 +598,7 @@
 
   function forget(id) {
     localStorage.removeItem(gameKey(id));
+    backup.write([], [gameKey(id)]);
     store.ids = store.ids.filter(x => x !== id);
   }
 
@@ -968,12 +980,21 @@
   async function loadNews() {
     try { return await (await fetch('news.json')).json(); } catch (e) { return []; }
   }
+  const installed = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  // iPhone und iPad speichern Browser und App getrennt. Android teilt sich den Speicher, dort ist kein Hinweis nötig.
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  $('install').hidden = !apple || installed();
+
   function showNews() {
     const mine = news.find(forMe);
     $('news').hidden = !mine;
     if (!mine) return;
     const target = { beide: 'Handy und Tablet', handy: 'Handy', tablet: 'Tablet' }[mine.fuer];
     $('news').textContent = `Version ${news[0].version}. Zuletzt neu (${target}): ${mine.text}`;
+    if (store.since) {
+      const since = new Date(store.since).toLocaleString('de-DE', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+      $('news').textContent += ` Spielstand ${installed() ? 'in der App' : 'im Browser'}, angelegt am ${since}.`;
+    }
   }
 
   // ---------- Start ----------
@@ -991,6 +1012,7 @@
   }
   store.stats = store.stats || {};
   store.net = store.net || { name: '', friends: [] };
+  save(); // legt fest, seit wann es diesen Spielstand gibt
   const reopen = sessionStorage.getItem('offen');
   sessionStorage.removeItem('offen');
   const again = reopen && loadGame(reopen);
