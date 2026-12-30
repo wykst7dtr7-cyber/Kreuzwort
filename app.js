@@ -2,7 +2,7 @@
 (async function () {
   const $ = id => document.getElementById(id);
   const KEY = 'kreuzwort-v1';
-  const { generate, normalize } = window.Kreuzwort;
+  const { generate, normalize, unpack, seeded, PHONE } = window.Kreuzwort;
   const input = $('write');
 
   // ---------- Speicher ----------
@@ -122,9 +122,9 @@
       });
     }
     const total = p.solution.filter(Boolean).length;
-    $('phone-title').textContent = `Rätsel ${game.no}`;
+    $('phone-title').textContent = game.daily ? 'Tagesrätsel' : title(game);
     $('phone-count').textContent = game.done ? 'gelöst' : `${game.letters.filter(Boolean).length} von ${total}`;
-    $('progress').textContent = `Rätsel ${game.no} · ` +
+    $('progress').textContent = `${title(game)} · ` +
       (game.done ? 'gelöst' : `${game.letters.filter(Boolean).length} von ${total} Feldern`);
     drawSlots();
     $('clue-no').textContent = word ? `${word.number} ${word.dir === 'across' ? 'waagerecht' : 'senkrecht'}` : '';
@@ -520,7 +520,7 @@
     const fail = text => ask('Kein neues Rätsel', text, [['Okay', null, 'primary']]);
     if (!words) { fail('Die Wortliste fehlt. Öffne die App einmal mit Internet.'); return; }
     let puzzle;
-    try { puzzle = generate(words, Object.assign({ recent: store.recent }, isPhone() ? { rows: 13, cols: 11, min: 17, max: 20 } : {})); }
+    try { puzzle = generate(words, Object.assign({ recent: store.recent }, isPhone() ? PHONE : {})); }
     catch (e) { fail('Das hat nicht geklappt. Versuch es einfach nochmal.'); return; }
     // Nie angefangene Rätsel nicht ansammeln
     for (const g of store.ids.map(loadGame)) if (g && !g.done && !g.counted && !g.letters.some(Boolean)) forget(g.id);
@@ -533,6 +533,41 @@
     store.ids.unshift(g.id);
     store.recent = puzzle.words.map(w => w.answer).concat(store.recent || []).slice(0, 300);
     openGame(g); save();
+  }
+
+  // ---------- Rätsel des Tages ----------
+  // daily.json enthält pro Datum ein festes Gitter, damit alle dasselbe lösen, egal welche Version
+  // oder welches Gerät. Der Tag wechselt für alle um Mitternacht deutscher Zeit.
+  let daily = null;
+  const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const dayText = (day, style) => new Date(day + 'T12:00').toLocaleDateString('de-DE', style);
+  const title = g => g.daily ? `Tagesrätsel ${dayText(g.daily, { day: 'numeric', month: 'numeric' })}` : `Rätsel ${g.no}`;
+
+  function openDaily() {
+    const day = today(), id = 'tag-' + day, old = loadGame(id);
+    if (old) { if (old.done || filled(old)) choose(old); else openGame(old); return; }
+    let puzzle;
+    try {
+      puzzle = daily && daily[day] ? unpack(daily[day], words)
+        : generate(words, Object.assign({ random: seeded(day) }, PHONE));
+    } catch (e) { ask('Kein Tagesrätsel', 'Öffne die App einmal mit Internet und versuch es nochmal.', [['Okay', null, 'primary']]); return; }
+    const n = puzzle.solution.length;
+    const g = {
+      id, daily: day, updated: Date.now(), done: false, puzzle,
+      letters: Array(n).fill(''), locked: Array(n).fill(0), bad: Array(n).fill(0)
+    };
+    store.ids = [id, ...store.ids.filter(x => x !== id)];
+    store.recent = puzzle.words.map(w => w.answer).concat(store.recent || []).slice(0, 300);
+    openGame(g); save();
+  }
+
+  function drawDaily() {
+    const day = today(), g = loadGame('tag-' + day);
+    $('daily-day').textContent = dayText(day, { day: 'numeric' });
+    $('daily-month').textContent = dayText(day, { month: 'short' }).replace('.', '');
+    $('daily-text').textContent = !g || !filled(g) ? 'Heute für alle dasselbe Gitter.'
+      : g.done ? 'Geschafft! Morgen gibt es ein neues.' : `${filled(g)} von ${size(g)} Feldern ausgefüllt`;
+    $('daily').textContent = !g || !filled(g) ? 'Heute spielen' : g.done ? 'Ansehen' : 'Weiterlösen';
   }
 
   function forget(id) {
@@ -577,7 +612,7 @@
   }
 
   function choose(g) {
-    const name = `Rätsel ${g.no}`;
+    const name = title(g);
     const remove = ['Löschen', () => ask(`${name} löschen?`, 'Das lässt sich nicht rückgängig machen.', [
       ['Löschen', () => { forget(g.id); save(); showHome(); }, 'danger'], ['Behalten']
     ]), 'quiet'];
@@ -602,7 +637,7 @@
     const frame = document.createElement('span');
     frame.className = 'frame';
     frame.append(preview(g));
-    b.append(frame, text('strong', `Rätsel ${g.no}`), text('small', status));
+    b.append(frame, text('strong', title(g)), text('small', status));
     b.onclick = () => choose(g);
     li.append(b);
     return li;
@@ -628,7 +663,7 @@
     $('home').classList.toggle('first', !last);
     if (last) {
       const share = filled(last) / size(last);
-      $('resume-title').textContent = `Rätsel ${last.no}`;
+      $('resume-title').textContent = title(last);
       $('resume-text').textContent = filled(last) ? `${filled(last)} von ${size(last)} Feldern ausgefüllt` : `${last.puzzle.words.length} Wörter, noch leer`;
       $('resume-bar').style.setProperty('--share', share);
       $('resume-preview').replaceChildren(preview(last));
@@ -643,10 +678,13 @@
     $('done-section').hidden = !done.length;
     $('done-count').textContent = done.length;
     $('done-list').replaceChildren(...done.map(tile));
+    drawDaily();
     $('home').scrollTop = 0;
   }
 
   $('new').onclick = newGame;
+  $('daily').onclick = openDaily;
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !game) drawDaily(); });
   $('back').onclick = showHome;
   $('phone-back').onclick = showHome;
   $('phone-reveal').onclick = () => $('reveal').click();
@@ -720,5 +758,6 @@
   startUpdates();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   loadNews().then(list => { news = list; showNews(); });
+  fetch('daily.json').then(r => r.json()).then(d => { daily = d; }).catch(() => {});
   try { words = await (await fetch('words.json')).json(); } catch (e) { /* Hinweis kommt in newGame */ }
 })();

@@ -30,6 +30,11 @@ Handy-Aussehen: `phone.css`, alles andere: `style.css`. Es ist dieselbe App unte
 
 `words.json` bearbeiten: `answer` nur A-Z (AE, OE, UE, SS), 3 bis 13 Buchstaben, `difficulty` 1 bis 3.
 
+## Rätsel des Tages
+
+`daily.json` enthält für jedes Datum ein festes Gitter, damit alle dasselbe lösen. Neue Tage anhängen: `node tools/daily.js 2028-12-31`.
+Wörter, die dort vorkommen, nicht aus `words.json` löschen (der Test meldet es). Fehlt ein Tag, baut die App selbst eins aus dem Datum.
+
 ## Tests
 
 `node tests/test.js 300` prüft Wortliste, Handschrifterkennung, Version und 300 frisch erzeugte Rätsel.

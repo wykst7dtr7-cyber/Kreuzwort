@@ -52,19 +52,22 @@ window.createInk = function ({ surfaces, onTap, onLetter, onWide, mayWrite }) {
 
   /** Kästchen, in dem die meisten Punkte liegen, sonst das nächste. */
   function owner(s, b) {
-    // Nachzügler (Querstrich, i-Punkt) gehören zum gerade beschriebenen Kästchen
-    const active = [...groups.values()].filter(g => g.surface === s.surface && performance.now() - g.last < JOIN)
-      .sort((a, c) => c.last - a.last)[0];
-    if (active) {
-      const r = active.el.getBoundingClientRect(), m = r.width * 0.2;
-      if (b.x > r.left - m && b.x < r.right + m && b.y > r.top - m && b.y < r.bottom + m) return active.el;
-    }
     let best = null, score = -Infinity;
     for (const el of s.surface.querySelectorAll('[data-k]')) {
       const r = el.getBoundingClientRect();
       const inside = s.points.filter(([x, y]) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom).length;
       const value = inside || -Math.hypot(b.x - r.left - r.width / 2, b.y - r.top - r.height / 2);
       if (value > score) { score = value; best = el; }
+    }
+    // Ein langer Strich, der klar in einem Kästchen liegt, gehört dorthin, auch dicht am Rand (linker Strich vom N).
+    const size = best ? best.getBoundingClientRect().width : 0;
+    if (score >= s.points.length * 0.6 && Math.max(b.w, b.h) > size * 0.35) return best;
+    // Kurze oder überstehende Nachzügler (Querstrich, i-Punkt) gehören zum gerade beschriebenen Kästchen
+    const active = [...groups.values()].filter(g => g.surface === s.surface && performance.now() - g.last < JOIN)
+      .sort((a, c) => c.last - a.last)[0];
+    if (active) {
+      const r = active.el.getBoundingClientRect(), m = r.width * 0.2;
+      if (b.x > r.left - m && b.x < r.right + m && b.y > r.top - m && b.y < r.bottom + m) return active.el;
     }
     return best;
   }

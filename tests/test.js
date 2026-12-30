@@ -61,5 +61,20 @@ for (let i = 0; i < Math.ceil(count / 4); i++) {
   assert.deepStrictEqual(G.validate(p), []);
   assert(p.rows <= 13 && p.cols <= 11, 'Handy-Gitter zu groß');
 }
+// Rätsel des Tages: jeder Tag lückenlos, gültig, handytauglich und anders
+const days = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'daily.json'), 'utf8')), dates = Object.keys(days);
+const grids = new Set();
+dates.forEach((day, i) => {
+  if (i) assert.strictEqual(Date.parse(day) - Date.parse(dates[i - 1]), 864e5, 'Lücke vor ' + day);
+  const p = G.unpack(days[day], words);
+  assert.deepStrictEqual(G.validate(p), []);
+  assert(p.rows <= 13 && p.cols <= 11);
+  for (const a of p.words) for (const b of p.words) assert(a === b || !G.mentions(a, b), day);
+  const now = new Set(p.words.map(w => w.answer));
+  if (i) assert(days[dates[i - 1]].slice(2).filter(([a]) => now.has(a)).length === 0, 'Wort vom Vortag: ' + day);
+  grids.add([...now].sort().join());
+});
+assert.strictEqual(grids.size, dates.length, 'alle Tagesrätsel verschieden');
+console.log(`OK: Tagesrätsel von ${dates[0]} bis ${dates[dates.length - 1]}`);
 console.log(`OK: ${words.length} Einträge, ${count} Rätsel geprüft, ${used.size} verschiedene Wörter benutzt`);
 console.log('Wörter    ', f(stats.n)); console.log('Kreuzungen', f(stats.x)); console.log('Dauer ms  ', f(stats.ms));

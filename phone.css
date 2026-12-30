@@ -5,7 +5,7 @@
 /* Rätsel */
 .phone:not(.at-home) header, .phone .panel, .phone .clues-slot, .phone.at-home .phone-top { display: none; }
 .phone-top { display: flex; align-items: center; gap: 4px; padding: 4px 8px; }
-.phone-top p { flex: 1; min-width: 0; display: flex; gap: 8px; align-items: baseline; white-space: nowrap; }
+.phone-top p { flex: 1; min-width: 0; overflow: hidden; display: flex; gap: 8px; align-items: baseline; white-space: nowrap; }
 .phone-top strong { font: 700 19px/1 var(--serif); }
 .phone-top span { color: var(--soft); font-size: 15px; font-variant-numeric: tabular-nums; }
 .phone-top button { min-height: 44px; padding: 8px 12px; border: 0; background: none; }
@@ -90,9 +90,8 @@
 .phone .resume { row-gap: 4px; }
 .phone .bar, .phone #continue, .phone #options { margin-top: 12px; }
 .phone #home .resume h2 { font-size: 30px; }
-.phone .fresh { display: block; padding: 20px; }
-.phone .fresh p { margin: 4px 0 16px; }
-.phone .fresh button, .phone .first .fresh button { width: 100%; margin: 0; }
+.phone .fresh { padding: 18px 20px; }
+.phone .resume { grid-row: auto; grid-column: auto; }
 .phone .tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .phone .tile .frame { height: 110px; }
 .phone dialog:not(#sheet) { width: calc(100% - 32px); }
@@ -108,5 +107,7 @@
   #phone-message { bottom: auto; top: 6px; }
   #keys { gap: 5px; }
   #keys button { min-height: min(50px, 14dvh); }
-  .phone .start { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+  .phone .start { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+  .phone .resume { grid-row: span 2; }
+  .phone .first .start { grid-template-columns: 1fr 1fr; }
 }

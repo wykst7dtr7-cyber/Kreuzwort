@@ -232,7 +232,42 @@
     return puzzle;
   }
 
-  const api = { generate, validate, normalize, mentions, SIZE, MIN_WORDS, MAX_WORDS };
+  /** Fertiges Gitter kurz aufschreiben: [Zeilen, Spalten, [Antwort, Startfeld, senkrecht?], ...] */
+  function pack(p) {
+    return [p.rows, p.cols, ...p.words.map(w => [w.answer, w.cells[0], w.dir === 'down' ? 1 : 0])];
+  }
+  function unpack([, cols, ...list], words) {
+    const byAnswer = new Map(words.map(w => [w.answer, w]));
+    const used = new Set();
+    let letters = 0;
+    const placed = list.map(([answer, start, down]) => {
+      const entry = byAnswer.get(answer);
+      if (!entry) throw new Error('Wort fehlt: ' + answer);
+      letters += answer.length;
+      for (let i = 0; i < answer.length; i++) used.add(start + i * (down ? cols : 1));
+      return { entry, row: Math.floor(start / cols), col: start % cols, dir: down ? DOWN : ACROSS };
+    });
+    const puzzle = finish({ placed, crossings: letters - used.size });
+    const errors = validate(puzzle);
+    if (errors.length) throw new Error(errors.join('; '));
+    return puzzle;
+  }
+
+  /** Zufall mit festem Startwert: gleicher Text ergibt überall dieselbe Folge. */
+  function seeded(text) {
+    let a = 2166136261;
+    for (const c of text) a = Math.imul(a ^ c.charCodeAt(0), 16777619);
+    return () => {
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const PHONE = { rows: 13, cols: 11, min: 17, max: 20 }; // schmales Gitter fürs Handy
+
+  const api = { generate, pack, unpack, seeded, PHONE, validate, normalize, mentions, SIZE, MIN_WORDS, MAX_WORDS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Kreuzwort = api;
 })(typeof self !== 'undefined' ? self : this);
