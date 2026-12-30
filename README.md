@@ -17,11 +17,14 @@ Kreuzworträtsel fürs iPad, gelöst mit dem Apple Pencil. Reines HTML/CSS/JS, l
 Mit dem Pencil direkt in die Kästchen schreiben, ein Buchstabe pro Kästchen. Eine eigene Handschrifterkennung liest mit, komplett auf dem Gerät.
 Wer lieber Apples Kritzeln (Scribble) oder die Bildschirmtastatur nutzt, schaltet **Schreibzeile** ein.
 
+Am Handy (schmaler oder flacher Bildschirm) gibt es statt des Pencils Buchstabentasten. Nochmal auf einen Buchstaben tippen nimmt ihn wieder raus.
+Handy-Aussehen: `phone.css`, alles andere: `style.css`. Es ist dieselbe App unter derselben Adresse.
+
 ## Updates
 
 1. Dateien ändern. Alles auf `main` ist sofort live.
-2. `node tools/release.js` trägt die neue Version in `sw.js` ein.
-3. Hochladen. Das iPad holt sich die neue Version beim nächsten Öffnen mit Internet von selbst.
+2. Version eintragen, mit Zielgerät (`beide`, `handy` oder `tablet`) und kurzem Text: `node tools/release.js beide "Neue Wörter"`.
+3. Hochladen. Jedes Gerät holt sich die neue Version beim nächsten Öffnen mit Internet von selbst. Mitten im Spiel meldet sich ein Update nur auf Geräten, die es betrifft.
 
 ## Wörter ändern
 

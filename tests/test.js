@@ -55,5 +55,11 @@ for (let i = 0; i < count; i++) {
 }
 assert.strictEqual(seen.size, count, 'alle Rätsel verschieden');
 const f = a => `min ${Math.min(...a).toFixed(0)}  Schnitt ${(a.reduce((s, v) => s + v) / a.length).toFixed(1)}  max ${Math.max(...a).toFixed(0)}`;
+// Schmale Gitter fürs Handy
+for (let i = 0; i < Math.ceil(count / 4); i++) {
+  const p = G.generate(words, { recent, rows: 13, cols: 11, min: 17, max: 20 });
+  assert.deepStrictEqual(G.validate(p), []);
+  assert(p.rows <= 13 && p.cols <= 11, 'Handy-Gitter zu groß');
+}
 console.log(`OK: ${words.length} Einträge, ${count} Rätsel geprüft, ${used.size} verschiedene Wörter benutzt`);
 console.log('Wörter    ', f(stats.n)); console.log('Kreuzungen', f(stats.x)); console.log('Dauer ms  ', f(stats.ms));

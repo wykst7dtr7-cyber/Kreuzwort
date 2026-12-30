@@ -43,6 +43,13 @@
   };
   applyTheme();
 
+  // ---------- Gerät ----------
+  // Handy = schmaler oder flacher Bildschirm. Gilt auch für ein schmales iPad-Fenster in Split View.
+  const phoneScreen = matchMedia('(max-width: 599px), (max-height: 499px)');
+  const isPhone = () => phoneScreen.matches;
+  function applyDevice() { document.body.classList.toggle('phone', isPhone()); }
+  applyDevice();
+
   // ---------- Zustand ----------
   let words = null;
   let game = null;                  // offenes Rätsel: { id, no, puzzle, letters, locked, bad, done, updated }
@@ -56,7 +63,7 @@
 
   let lastWritten = null;           // zuletzt beschriebenes Feld
 
-  const say = text => { $('message').textContent = text; };
+  const say = text => { $('message').textContent = text; $('phone-message').textContent = text; };
   const wordsAt = k => game.puzzle.words.filter(w => w.cells.includes(k));
   const isFull = w => w.cells.every(k => game.letters[k]);
   const isRight = k => game.letters[k] === game.puzzle.solution[k];
@@ -87,7 +94,7 @@
         b.type = 'button';
         b.append(Object.assign(document.createElement('b'), { textContent: w.number }),
           Object.assign(document.createElement('span'), { textContent: `${w.clue} (${w.answer.length})` }));
-        b.onclick = () => select(w, null);
+        b.onclick = () => { closeSheet(); select(w, null); };
         li.append(b);
         return li;
       }));
@@ -115,10 +122,14 @@
       });
     }
     const total = p.solution.filter(Boolean).length;
+    $('phone-title').textContent = `Rätsel ${game.no}`;
+    $('phone-count').textContent = game.done ? 'gelöst' : `${game.letters.filter(Boolean).length} von ${total}`;
     $('progress').textContent = `Rätsel ${game.no} · ` +
       (game.done ? 'gelöst' : `${game.letters.filter(Boolean).length} von ${total} Feldern`);
     drawSlots();
     $('clue-no').textContent = word ? `${word.number} ${word.dir === 'across' ? 'waagerecht' : 'senkrecht'}` : '';
+    $('phone-no').textContent = $('clue-no').textContent;
+    $('phone-text').textContent = word ? `${word.clue} (${word.answer.length})` : '';
     $('clue-text').textContent = word ? `${word.clue} (${word.answer.length})` : 'Tippe ein Feld oder einen Hinweis an.';
   }
 
@@ -160,6 +171,7 @@
   }
 
   function select(w, k) {
+    if (k === null && isPhone()) k = nextCell(w, -1);
     word = w; cell = k; single = false;
     startInput(); say(''); draw();
     const i = game.puzzle.words.filter(x => x.dir === w.dir).indexOf(w);
@@ -173,6 +185,10 @@
   function tapCell(k) {
     const options = wordsAt(k);
     let next = options[0];
+    if (isPhone() && word && k === cell && game.letters[k] && !game.locked[k]) {
+      wipe(k); // nochmal auf den Buchstaben tippen nimmt ihn wieder raus
+      return;
+    }
     if (word && options.includes(word)) {
       // zweites Tippen auf dieselbe Kreuzung wechselt die Richtung
       next = (k === cell && options.length > 1) ? options.find(w => w !== word) : word;
@@ -228,7 +244,7 @@
   function setLetter(k, letter) {
     if (game.locked[k]) return;
     game.letters[k] = letter; game.bad[k] = 0;
-    startInput(); say(''); save(); draw(); checkSoon(500);
+    startInput(); say(''); save(); draw(); checkSoon(isPhone() ? 250 : 500);
   }
 
   let rubbing = false, penDown = false, penSeen = false, penLast = -Infinity, touch = null;
@@ -282,24 +298,96 @@
     });
   }
 
-  // Echte Tastatur: direkt ins markierte Wort tippen
-  addEventListener('keydown', e => {
-    if (!game || !word || e.metaKey || e.ctrlKey || e.altKey || $('dialog').open || e.target === input) return;
+  // ---------- Tippen: Handy-Tasten und echte Tastatur ----------
+  /** Nächstes leeres Feld nach Position i, sonst das nächste änderbare, sonst das letzte. */
+  function nextCell(w, i) {
+    const open = w.cells.filter(k => !game.locked[k]);
+    const after = open.filter(k => w.cells.indexOf(k) > i);
+    const found = after.find(k => !game.letters[k]) ?? open.find(k => !game.letters[k]) ?? after[0];
+    return found ?? (i >= 0 ? w.cells[i] : w.cells[0]);
+  }
+
+  function typeLetter(letter) {
+    if (!game || !word || game.done) return;
+    if (cell === null || !word.cells.includes(cell)) cell = nextCell(word, -1);
+    if (game.locked[cell]) cell = nextCell(word, word.cells.indexOf(cell));
+    if (game.locked[cell]) return; // Wort ist schon gelöst
+    const k = cell, i = word.cells.indexOf(k), replaced = !!game.letters[k];
+    // Beim Überschreiben ein Feld weiter, sonst zum nächsten leeren
+    game.letters[k] = letter;
+    const step = word.cells.slice(i + 1).find(x => !game.locked[x]);
+    cell = replaced ? step ?? k : nextCell(word, i);
+    setLetter(k, letter);
+  }
+
+  function backspace() {
+    if (!game || !word || game.done) return;
     const at = word.cells.indexOf(cell);
-    if (/^[a-zäöüß]$/i.test(e.key)) {
-      let i = at >= 0 ? at : Math.max(0, word.cells.findIndex(k => !game.letters[k]));
-      for (const letter of normalize(e.key)) {
-        if (i >= word.cells.length) break;
-        const k = word.cells[i++];
-        cell = word.cells[Math.min(i, word.cells.length - 1)];
-        setLetter(k, letter);
-      }
-      draw();
-    } else if (e.key === 'Backspace') {
-      e.preventDefault();
-      const k = at < 0 ? word.cells[word.cells.length - 1] : !game.letters[cell] && at > 0 ? word.cells[at - 1] : cell;
-      cell = k; wipe(k); draw();
+    let k = at < 0 ? word.cells[word.cells.length - 1] : cell;
+    if (!game.letters[k] || game.locked[k]) {
+      k = word.cells.slice(0, Math.max(at, 0)).reverse().find(x => !game.locked[x]) ?? k;
     }
+    cell = k;
+    wipe(k); say(''); draw();
+  }
+
+  addEventListener('keydown', e => {
+    if (!game || !word || e.metaKey || e.ctrlKey || e.altKey || $('dialog').open || $('sheet').open || e.target === input) return;
+    if (/^[a-zäöüß]$/i.test(e.key)) for (const letter of normalize(e.key)) typeLetter(letter);
+    else if (e.key === 'Backspace') { e.preventDefault(); backspace(); }
+  });
+
+  // pointerdown statt click: der Buchstabe steht sofort da, auch bei schnellem Tippen mit zwei Daumen
+  $('keys').addEventListener('pointerdown', e => {
+    const key = e.target.closest('[data-key]');
+    if (!key || (e.pointerType === 'mouse' && e.button)) return;
+    e.preventDefault();
+    key.classList.add('down');
+    const up = () => {
+      key.classList.remove('down');
+      for (const t of ['pointerup', 'pointercancel']) removeEventListener(t, up);
+    };
+    for (const t of ['pointerup', 'pointercancel']) addEventListener(t, up);
+    if (key.dataset.key === 'back') backspace(); else typeLetter(key.dataset.key);
+  });
+  // Bedienung per VoiceOver oder Tab-Taste löst nur click aus (detail 0)
+  $('keys').addEventListener('click', e => {
+    const key = e.target.closest('[data-key]');
+    if (!key || e.detail) return;
+    if (key.dataset.key === 'back') backspace(); else typeLetter(key.dataset.key);
+  });
+
+  function step(by) {
+    if (!game) return;
+    const list = game.puzzle.words;
+    // Gelöste Wörter überspringen, solange noch etwas offen ist
+    const open = w => game.done || !w.cells.every(k => game.locked[k]);
+    let i = list.indexOf(word);
+    for (let n = 0; n < list.length; n++) {
+      i = (i + by + list.length) % list.length;
+      if (open(list[i])) break;
+    }
+    select(list[i], null);
+  }
+  $('prev').onclick = () => step(-1);
+  $('next').onclick = () => step(1);
+
+  // Hinweisliste auf dem Handy: dieselben Listen, nur in einem Blatt von unten
+  const cluesHome = $('clues').parentNode;
+  function closeSheet() { if ($('sheet').open) $('sheet').close(); }
+  $('phone-clue').onclick = () => {
+    if (!game) return;
+    $('sheet-body').append($('clues'));
+    $('sheet').showModal();
+    const now = $('clues').querySelector('[aria-current="true"]');
+    if (now) now.scrollIntoView({ block: 'center' });
+  };
+  $('sheet').addEventListener('close', () => cluesHome.append($('clues')));
+  $('sheet').addEventListener('click', e => { if (e.target === $('sheet')) closeSheet(); });
+  $('sheet-close').onclick = closeSheet;
+  phoneScreen.addEventListener('change', () => {
+    closeSheet(); applyDevice(); showNews();
+    if (game) { ink.clear(); draw(); }
   });
 
   // Schreibzeile (Scribble oder Bildschirmtastatur) als Alternative
@@ -374,6 +462,8 @@
     else if (wrong && !$('message').querySelector('.alt')) say(wrong === 1 ? '1 Buchstabe stimmt nicht.' : `${wrong} Buchstaben stimmen nicht.`);
     if (solved || wrong) { save(); draw(); }
     finishCheck();
+    // Handy: ist das Wort gelöst, geht es direkt beim nächsten offenen weiter
+    if (solved && !game.done && isPhone() && word && word.cells.every(k => game.locked[k])) { step(1); say('Richtig!'); }
   }
 
   $('reveal').onclick = () => {
@@ -430,7 +520,7 @@
     const fail = text => ask('Kein neues Rätsel', text, [['Okay', null, 'primary']]);
     if (!words) { fail('Die Wortliste fehlt. Öffne die App einmal mit Internet.'); return; }
     let puzzle;
-    try { puzzle = generate(words, { recent: store.recent }); }
+    try { puzzle = generate(words, Object.assign({ recent: store.recent }, isPhone() ? { rows: 13, cols: 11, min: 17, max: 20 } : {})); }
     catch (e) { fail('Das hat nicht geklappt. Versuch es einfach nochmal.'); return; }
     // Nie angefangene Rätsel nicht ansammeln
     for (const g of store.ids.map(loadGame)) if (g && !g.done && !g.counted && !g.letters.some(Boolean)) forget(g.id);
@@ -519,6 +609,7 @@
   }
 
   function showHome() {
+    closeSheet();
     if (game) {
       ink.flush();
       checkAll();
@@ -557,6 +648,8 @@
 
   $('new').onclick = newGame;
   $('back').onclick = showHome;
+  $('phone-back').onclick = showHome;
+  $('phone-reveal').onclick = () => $('reveal').click();
 
   // ---------- Updates ----------
   // Der Service Worker lädt neue Versionen komplett im Hintergrund. Sobald eine bereit ist,
@@ -573,15 +666,37 @@
         reg.update().catch(() => {});
       });
     }).catch(() => {});
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
+    navigator.serviceWorker.addEventListener('controllerchange', async () => {
       if (!hadVersion) return; // allererste Installation
-      if (!touched && performance.now() - fresh < 15000) location.reload();
-      else $('update').hidden = false;
+      if (!touched && performance.now() - fresh < 15000) { reload(); return; }
+      // Mitten im Spiel nur melden, wenn das Update dieses Gerät betrifft. Sonst kommt es still beim nächsten Öffnen.
+      const known = news.length ? news[0].version : 0;
+      const next = await loadNews();
+      const added = next.filter(n => n.version > known);
+      if (!added.length || added.some(forMe)) {
+        $('update').hidden = false; $('phone-update').hidden = false;
+      }
     });
-    $('update').onclick = () => {
+    function reload() {
       if (game) { ink.flush(); save(); sessionStorage.setItem('offen', game.id); } // danach im selben Rätsel weiter
       location.reload();
-    };
+    }
+    $('update').onclick = reload;
+    $('phone-update').onclick = reload;
+  }
+
+  // news.json: jede Version mit "fuer": "beide", "handy" oder "tablet" (neueste zuerst)
+  let news = [];
+  const forMe = n => n.fuer === 'beide' || n.fuer === (isPhone() ? 'handy' : 'tablet');
+  async function loadNews() {
+    try { return await (await fetch('news.json')).json(); } catch (e) { return []; }
+  }
+  function showNews() {
+    const mine = news.find(forMe);
+    $('news').hidden = !mine;
+    if (!mine) return;
+    const target = { beide: 'Handy und Tablet', handy: 'Handy', tablet: 'Tablet' }[mine.fuer];
+    $('news').textContent = `Version ${news[0].version}. Zuletzt neu (${target}): ${mine.text}`;
   }
 
   // ---------- Start ----------
@@ -604,5 +719,6 @@
   if (again) openGame(again);
   startUpdates();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  loadNews().then(list => { news = list; showNews(); });
   try { words = await (await fetch('words.json')).json(); } catch (e) { /* Hinweis kommt in newGame */ }
 })();

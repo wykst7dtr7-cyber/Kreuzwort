@@ -1,0 +1,112 @@
+/* Nur Handy (body.phone). Tablet-Regeln stehen in style.css. */
+.phone { overflow: hidden; }
+.phone-top svg, .phone-pad svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Rätsel */
+.phone:not(.at-home) header, .phone .panel, .phone .clues-slot, .phone.at-home .phone-top { display: none; }
+.phone-top { display: flex; align-items: center; gap: 4px; padding: 4px 8px; }
+.phone-top p { flex: 1; min-width: 0; display: flex; gap: 8px; align-items: baseline; white-space: nowrap; }
+.phone-top strong { font: 700 19px/1 var(--serif); }
+.phone-top span { color: var(--soft); font-size: 15px; font-variant-numeric: tabular-nums; }
+.phone-top button { min-height: 44px; padding: 8px 12px; border: 0; background: none; }
+.phone-top button.primary { background: var(--text); }
+#phone-back { width: 44px; padding: 10px; }
+.phone:not(.at-home) main { display: flex; flex-direction: column; gap: 8px; padding: 0 0 6px; }
+.phone:not(.at-home) .gridwrap { flex: 1; min-height: 0; margin: 0 6px; }
+.phone .cell { font-size: calc(var(--cell) * .64); }
+.phone .cell small { font-size: max(8px, calc(var(--cell) * .25)); }
+
+.phone-pad { position: relative; display: flex; flex-direction: column; gap: 8px; }
+.cluebar { display: flex; align-items: stretch; min-height: 62px; background: var(--marker); }
+.cluebar button { border: 0; border-radius: 0; background: none; color: var(--text); }
+#prev, #next { width: 46px; padding: 0 11px; flex: none; }
+#phone-clue { flex: 1; min-width: 0; padding: 6px 2px; text-align: left; font: 16px/1.25 var(--serif); }
+#phone-no { display: block; font: 600 13px/1.3 system-ui, sans-serif; opacity: .8; }
+#phone-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+#phone-message {
+  position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); padding: 7px 14px; border-radius: 10px;
+  background: var(--text); color: var(--page); font: 600 15px/1.2 system-ui, sans-serif; white-space: nowrap; pointer-events: none;
+  animation: hint 1.8s ease-out forwards;
+}
+#phone-message:empty { display: none; }
+@keyframes hint { 0%, 70% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+
+#keys { display: grid; gap: 8px; padding: 0 4px; touch-action: none; }
+#keys > div { display: flex; justify-content: center; }
+/* Die Taste füllt ihre ganze Spalte, der sichtbare Teil ist kleiner: keine toten Lücken zwischen den Tasten */
+#keys button {
+  position: relative; flex: 0 0 10%; min-width: 0; min-height: 50px; padding: 0; border: 0; background: none;
+  font: 500 22px/1 var(--hand); touch-action: none; z-index: 0;
+}
+#keys button::before { content: ''; position: absolute; inset: 0 3px; z-index: -1; border-radius: 7px; background: var(--button); box-shadow: 0 1px 0 var(--line); }
+#keys button.down { transform: none; }
+#keys button.down::before { background: var(--marker-now); }
+#keys .wide { flex-basis: 15%; margin-left: 5%; }
+
+/* Kleine Handys: flachere Tasten, damit das Gitter mehr Platz hat */
+@media (orientation: portrait) and (max-height: 700px) {
+  .phone-top { padding-block: 0; }
+  .phone:not(.at-home) main { gap: 5px; padding-bottom: 3px; }
+  .phone-pad { gap: 5px; }
+  .cluebar { min-height: 54px; }
+  #phone-clue { padding-block: 3px; font-size: 15px; }
+  #keys { gap: 5px; }
+  #keys button { min-height: 42px; }
+}
+
+/* Hinweisliste */
+#sheet {
+  width: 100%; max-width: none; height: 82dvh; max-height: none; margin: auto 0 0; padding: 0 0 env(safe-area-inset-bottom);
+  border-radius: 18px 18px 0 0; background: var(--page); overflow: hidden;
+}
+#sheet[open] { display: flex; flex-direction: column; animation: rise .22s ease-out; }
+@keyframes rise { from { transform: translateY(40%); } }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 16px; font: 700 20px/1 var(--serif); }
+.sheet-head button { border: 0; background: none; }
+#sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 12px 16px; }
+#sheet .clues { display: block; height: auto; }
+#sheet .clues > div { display: block; margin-bottom: 24px; }
+#sheet .clues ol { overflow: visible; }
+#sheet .clues button { font-size: 17px; }
+@media (prefers-reduced-motion: reduce) { #sheet[open] { animation: none; } }
+
+/* Übersicht */
+.phone.at-home header { padding: 12px 16px 6px; }
+.phone.at-home #progress { display: none; }
+.phone.at-home h1 { flex: 1; min-width: 0; }
+.phone.at-home h1 img { height: auto; width: 100%; max-width: 250px; margin-left: -4px; }
+.phone.at-home #theme { padding-inline: 12px; }
+.phone .home-inner { padding: 10px 16px 32px; gap: 28px; }
+.phone .start { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.phone .resume { grid-template-columns: minmax(0, 1fr) 108px; gap: 16px; padding: 20px; }
+.phone #resume-preview { height: 128px; }
+.phone .resume-info { display: contents; }
+.phone .resume-info > :not(button):not(.bar) { grid-column: 1; }
+#home .resume-info h2 { min-width: 0; }
+.phone #resume-preview { grid-column: 2; grid-row: 1 / 4; }
+.phone .bar { grid-column: 1 / 3; margin: 0; }
+.phone #continue { grid-column: 1; }
+.phone #options { grid-column: 2; margin: 0; padding: 0; }
+.phone .resume { row-gap: 4px; }
+.phone .bar, .phone #continue, .phone #options { margin-top: 12px; }
+.phone #home .resume h2 { font-size: 30px; }
+.phone .fresh { display: block; padding: 20px; }
+.phone .fresh p { margin: 4px 0 16px; }
+.phone .fresh button, .phone .first .fresh button { width: 100%; margin: 0; }
+.phone .tiles { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.phone .tile .frame { height: 110px; }
+.phone dialog:not(#sheet) { width: calc(100% - 32px); }
+
+/* Quer: Gitter links, Hinweis und Tasten rechts */
+@media (orientation: landscape) {
+  .phone:not(.at-home) main { display: grid; grid-template: "grid pad" minmax(0, 1fr) / auto minmax(0, 1fr); gap: 0 12px; padding: 0 0 4px; }
+  .phone:not(.at-home) .gridwrap { width: min(46vw, 88dvh); height: 100%; }
+  .phone:not(.at-home) .phone-top { padding: 0 8px; min-height: 40px; }
+  .phone-top button { min-height: 40px; }
+  .phone-pad { grid-area: pad; justify-content: space-between; gap: 6px; }
+  .cluebar { border-radius: 10px; }
+  #phone-message { bottom: auto; top: 6px; }
+  #keys { gap: 5px; }
+  #keys button { min-height: min(50px, 14dvh); }
+  .phone .start { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+}

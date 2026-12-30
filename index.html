@@ -14,6 +14,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="https://wykst7dtr7-cyber.github.io/Kreuzwort/checkstdu-180.png">
 <link rel="icon" href="checkstdu-192.png">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="phone.css">
 </head>
 <body class="at-home">
 <header>
@@ -23,6 +24,12 @@
   <button id="update" class="primary" type="button" hidden>Update laden</button>
   <button id="theme" class="quiet" type="button">Dunkel</button>
 </header>
+<div class="phone-top">
+  <button id="phone-back" type="button" aria-label="Zur Übersicht"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <p><strong id="phone-title"></strong><span id="phone-count"></span></p>
+  <button id="phone-update" type="button" class="primary" hidden>Update</button>
+  <button id="phone-reveal" type="button">Aufdecken</button>
+</div>
 
 <div id="home">
   <div class="home-inner">
@@ -40,7 +47,7 @@
       </section>
       <section class="fresh" aria-labelledby="fresh-title">
         <h2 id="fresh-title">Neues Rätsel</h2>
-        <p>Jedes Gitter wird frisch für dich gebaut, mit rund 20 Wörtern.</p>
+        <p>Jedes Gitter wird frisch für dich gebaut.</p>
         <button id="new" type="button">Rätsel erstellen</button>
       </section>
     </div>
@@ -52,6 +59,7 @@
       <h2>Gelöst <span id="done-count"></span></h2>
       <ul id="done-list" class="tiles"></ul>
     </section>
+    <p id="news" hidden></p>
   </div>
 </div>
 
@@ -74,11 +82,30 @@
     <p id="message" role="status"></p>
   </section>
 
-  <section class="clues" aria-label="Hinweise">
+  <section class="phone-pad" aria-label="Eingabe am Handy">
+    <div class="cluebar">
+      <button id="prev" type="button" aria-label="Vorheriges Wort"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button id="phone-clue" type="button" aria-label="Alle Hinweise zeigen"><b id="phone-no"></b><span id="phone-text"></span></button>
+      <button id="next" type="button" aria-label="Nächstes Wort"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    </div>
+    <p id="phone-message" aria-hidden="true"></p>
+    <div id="keys">
+      <div><button type="button" data-key="Q">Q</button><button type="button" data-key="W">W</button><button type="button" data-key="E">E</button><button type="button" data-key="R">R</button><button type="button" data-key="T">T</button><button type="button" data-key="Z">Z</button><button type="button" data-key="U">U</button><button type="button" data-key="I">I</button><button type="button" data-key="O">O</button><button type="button" data-key="P">P</button></div>
+      <div><button type="button" data-key="A">A</button><button type="button" data-key="S">S</button><button type="button" data-key="D">D</button><button type="button" data-key="F">F</button><button type="button" data-key="G">G</button><button type="button" data-key="H">H</button><button type="button" data-key="J">J</button><button type="button" data-key="K">K</button><button type="button" data-key="L">L</button></div>
+      <div><button type="button" data-key="Y">Y</button><button type="button" data-key="X">X</button><button type="button" data-key="C">C</button><button type="button" data-key="V">V</button><button type="button" data-key="B">B</button><button type="button" data-key="N">N</button><button type="button" data-key="M">M</button><button type="button" data-key="back" class="wide" aria-label="Löschen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h13v14H8l-6-7zM12 9l5 6M17 9l-5 6"/></svg></button></div>
+    </div>
+  </section>
+
+  <div class="clues-slot"><section id="clues" class="clues" aria-label="Hinweise">
     <div><h2>Waagerecht</h2><ol id="across"></ol></div>
     <div><h2>Senkrecht</h2><ol id="down"></ol></div>
-  </section>
+  </section></div>
 </main>
+
+<dialog id="sheet" aria-label="Alle Hinweise">
+  <div class="sheet-head"><strong>Hinweise</strong><button id="sheet-close" type="button">Fertig</button></div>
+  <div id="sheet-body"></div>
+</dialog>
 
 <dialog id="dialog">
   <h2 id="dialog-title"></h2>

@@ -1,7 +1,7 @@
 /* Kreuzworträtsel-Generator: Backtracking, läuft im Browser und in Node. */
 (function (root) {
   'use strict';
-  const SIZE = 13;
+  const SIZE = 13;                          // größtes Gitter (Tablet: 13 x 13)
   const MIN_WORDS = 15;
   const MAX_WORDS = 25;
   const ACROSS = 1, DOWN = 2;
@@ -28,11 +28,11 @@
   }
 
   /** Wortvorrat für einen Versuch: 40 % leicht, 40 % mittel, 20 % schwer. */
-  function pickPool(words, recent, rnd) {
+  function pickPool(words, recent, rnd, longest) {
     const quota = { 1: 56, 2: 56, 3: 28 };
     const pool = [];
     for (const level of [1, 2, 3]) {
-      const all = shuffle(words.filter(w => w.difficulty === level && w.answer.length <= SIZE), rnd);
+      const all = shuffle(words.filter(w => w.difficulty === level && w.answer.length <= longest), rnd);
       const fresh = all.filter(w => !recent.has(w.answer));
       const old = all.filter(w => recent.has(w.answer));
       pool.push(...fresh.concat(old).slice(0, quota[level]));
@@ -40,9 +40,9 @@
     return pool;
   }
 
-  function attempt(pool, target, rnd) {
-    const cells = new Array(SIZE * SIZE).fill('');
-    const dirs = new Uint8Array(SIZE * SIZE);
+  function attempt(pool, target, rnd, R, C) {
+    const cells = new Array(R * C).fill('');
+    const dirs = new Uint8Array(R * C);
     const placed = [];
     const used = new Set();
     let crossings = 0;
@@ -55,17 +55,17 @@
         (byLetter[w.answer[i]] = byLetter[w.answer[i]] || []).push([w, i]);
       }
     }
-    const at = (r, c) => (r < 0 || c < 0 || r >= SIZE || c >= SIZE) ? '' : cells[r * SIZE + c];
+    const at = (r, c) => (r < 0 || c < 0 || r >= R || c >= C) ? '' : cells[r * C + c];
 
     /** Anzahl Kreuzungen oder -1, wenn das Wort hier nicht erlaubt ist. */
     function fits(word, row, col, dir) {
       const n = word.length;
       const dr = dir === DOWN ? 1 : 0, dc = dir === ACROSS ? 1 : 0;
-      if (row < 0 || col < 0 || row + dr * (n - 1) >= SIZE || col + dc * (n - 1) >= SIZE) return -1;
+      if (row < 0 || col < 0 || row + dr * (n - 1) >= R || col + dc * (n - 1) >= C) return -1;
       if (at(row - dr, col - dc) || at(row + dr * n, col + dc * n)) return -1;
       let cross = 0;
       for (let i = 0; i < n; i++) {
-        const r = row + dr * i, c = col + dc * i, k = r * SIZE + c;
+        const r = row + dr * i, c = col + dc * i, k = r * C + c;
         if (cells[k]) {
           if (cells[k] !== word[i] || (dirs[k] & dir)) return -1;
           cross++;
@@ -79,7 +79,7 @@
     function put(entry, row, col, dir, cross) {
       const fresh = [];
       for (let i = 0; i < entry.answer.length; i++) {
-        const k = (row + (dir === DOWN ? i : 0)) * SIZE + col + (dir === ACROSS ? i : 0);
+        const k = (row + (dir === DOWN ? i : 0)) * C + col + (dir === ACROSS ? i : 0);
         if (!cells[k]) { cells[k] = entry.answer[i]; fresh.push(k); }
         dirs[k] |= dir;
       }
@@ -92,7 +92,7 @@
     function undo(fresh, cross) {
       const p = placed.pop();
       for (let i = 0; i < p.entry.answer.length; i++) {
-        const k = (p.row + (p.dir === DOWN ? i : 0)) * SIZE + p.col + (p.dir === ACROSS ? i : 0);
+        const k = (p.row + (p.dir === DOWN ? i : 0)) * C + p.col + (p.dir === ACROSS ? i : 0);
         dirs[k] &= ~p.dir;
       }
       for (const k of fresh) cells[k] = '';
@@ -106,7 +106,7 @@
       for (let k = 0; k < cells.length; k++) {
         if (!cells[k] || dirs[k] === (ACROSS | DOWN)) continue;
         const dir = dirs[k] === ACROSS ? DOWN : ACROSS;
-        const r = Math.floor(k / SIZE), c = k % SIZE;
+        const r = Math.floor(k / C), c = k % C;
         for (const [entry, i] of byLetter[cells[k]] || []) {
           if (used.has(entry)) continue;
           const row = dir === DOWN ? r - i : r, col = dir === ACROSS ? c - i : c;
@@ -140,9 +140,9 @@
       return false;
     }
 
-    const starts = pool.filter(w => w.answer.length >= 8);
+    const starts = pool.filter(w => w.answer.length >= 7 && w.answer.length <= C);
     const first = starts[Math.floor(rnd() * starts.length)];
-    put(first, Math.floor(SIZE / 2), Math.floor((SIZE - first.answer.length) / 2), ACROSS, 0);
+    put(first, Math.floor(R / 2), Math.floor((C - first.answer.length) / 2), ACROSS, 0);
     search();
     return best;
   }
@@ -214,13 +214,15 @@
     return errors;
   }
 
-  function generate(words, opts) {
-    const rnd = (opts && opts.random) || Math.random;
-    const recent = new Set((opts && opts.recent) || []);
+  /** opts: rows, cols (Standard 13 x 13), min/max Wörter als Ziel, recent (zuletzt benutzte Antworten), random */
+  function generate(words, opts = {}) {
+    const rnd = opts.random || Math.random;
+    const recent = new Set(opts.recent || []);
+    const { rows = SIZE, cols = SIZE, min = 19, max = 23 } = opts;
     let best = null;
     for (let i = 0; i < 40; i++) {
-      const target = 19 + Math.floor(rnd() * 5);
-      const result = attempt(pickPool(words, recent, rnd), target, rnd);
+      const target = min + Math.floor(rnd() * (max - min + 1));
+      const result = attempt(pickPool(words, recent, rnd, Math.max(rows, cols)), target, rnd, rows, cols);
       if (!best || result.quality > best.quality) best = result;
       if (i >= 15 && best.placed.length >= MIN_WORDS) break;
     }
