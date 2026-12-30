@@ -123,7 +123,8 @@
     }
     const total = p.solution.filter(Boolean).length;
     $('phone-title').textContent = game.daily ? 'Tagesrätsel' : title(game);
-    $('phone-count').textContent = game.done ? 'gelöst' : `${game.letters.filter(Boolean).length} von ${total}`;
+    $('phone-count').textContent = game.done ? 'gelöst' : `${game.letters.filter(Boolean).length}/${total}`;
+    drawClock();
     $('progress').textContent = `${title(game)} · ` +
       (game.done ? 'gelöst' : `${game.letters.filter(Boolean).length} von ${total} Feldern`);
     drawSlots();
@@ -452,10 +453,14 @@
     clearTimeout(checkTimer);
     if (!game || game.done) return;
     let solved = 0, wrong = 0;
-    for (const w of game.puzzle.words) {
-      if (!isFull(w) || w.cells.every(k => game.locked[k])) continue;
+    // Solange noch rote Buchstaben im Wort stehen, wird es gerade verbessert: kein neuer Versuch
+    const fixing = game.bad.slice(), given = game.locked.slice();
+    for (const [i, w] of game.puzzle.words.entries()) {
+      if (!isFull(w)) continue;
+      if (w.cells.every(k => given[k])) { countWord(i); continue; } // ganz durch Aufdecken oder Kreuzungen
       const bad = w.cells.filter(k => !isRight(k));
-      if (!bad.length) { w.cells.forEach(k => { game.locked[k] = 1; }); solved++; }
+      if (!bad.length) { w.cells.forEach(k => { game.locked[k] = 1; }); solved++; countWord(i); }
+      else if (!w.cells.some(k => fixing[k])) game.miss[i] = (game.miss[i] || 0) + 1;
       for (const k of bad) if (!game.bad[k]) { game.bad[k] = 1; wrong++; }
     }
     if (solved) say('Richtig!');
@@ -473,6 +478,7 @@
     const k = open.includes(cell) ? cell : open[0];
     game.letters[k] = game.puzzle.solution[k];
     game.locked[k] = 1; game.bad[k] = 0;
+    game.puzzle.words.forEach((w, i) => { if (w.cells.includes(k) && !game.tally[i]) game.help[i] = 1; });
     single = false; startInput(); say(''); save(); draw(); checkAll();
   };
 
@@ -482,10 +488,12 @@
     if (!all.every(isRight)) return;
     game.done = true;
     all.forEach(k => { game.locked[k] = 1; });
-    if (!game.counted) { store.solved = (store.solved || 0) + 1; game.counted = true; }
-    save(); draw();
-    ask('Gelöst!', `Alle ${game.puzzle.words.length} Wörter stimmen.`, [
-      ['Neues Rätsel', newGame, 'primary'], ['Gitter ansehen'], ['Zur Übersicht', showHome]
+    const text = countGame();
+    save(); draw(); syncNow();
+    const share = game.daily && !game.again && !game.old;
+    ask('Gelöst!', text, [
+      ...(share ? [['Ergebnis teilen', shareDaily, 'primary']] : []),
+      ['Neues Rätsel', newGame, share ? '' : 'primary'], ['Gitter ansehen'], ['Zur Übersicht', showHome]
     ]);
   }
 
@@ -506,6 +514,11 @@
 
   // ---------- Rätsel öffnen ----------
   function openGame(g) {
+    if (!g.miss) {
+      // Rätsel aus der Zeit vor der Stoppuhr: zählt als gelöst, aber ohne Zeit und Versuche
+      Object.assign(g, { time: 0, miss: {}, help: {}, tally: {}, old: g.letters.some(Boolean) || !!g.counted });
+    }
+    lastTick = performance.now();
     clearTimeout(idle); clearTimeout(checkTimer);
     game = g;
     savedLetters = g.letters.join();
@@ -523,12 +536,13 @@
     try { puzzle = generate(words, Object.assign({ recent: store.recent }, isPhone() ? PHONE : {})); }
     catch (e) { fail('Das hat nicht geklappt. Versuch es einfach nochmal.'); return; }
     // Nie angefangene Rätsel nicht ansammeln
-    for (const g of store.ids.map(loadGame)) if (g && !g.done && !g.counted && !g.letters.some(Boolean)) forget(g.id);
+    for (const g of store.ids.map(loadGame)) if (g && !g.done && !g.counted && !g.letters.some(Boolean) && g.daily !== today()) forget(g.id);
     const n = puzzle.solution.length;
     store.count = (store.count || 0) + 1;
     const g = {
       id: Date.now().toString(36), no: store.count, updated: Date.now(), done: false, puzzle,
-      letters: Array(n).fill(''), locked: Array(n).fill(0), bad: Array(n).fill(0)
+      letters: Array(n).fill(''), locked: Array(n).fill(0), bad: Array(n).fill(0),
+      time: 0, miss: {}, help: {}, tally: {}, old: false
     };
     store.ids.unshift(g.id);
     store.recent = puzzle.words.map(w => w.answer).concat(store.recent || []).slice(0, 300);
@@ -554,7 +568,8 @@
     const n = puzzle.solution.length;
     const g = {
       id, daily: day, updated: Date.now(), done: false, puzzle,
-      letters: Array(n).fill(''), locked: Array(n).fill(0), bad: Array(n).fill(0)
+      letters: Array(n).fill(''), locked: Array(n).fill(0), bad: Array(n).fill(0),
+      time: 0, miss: {}, help: {}, tally: {}, old: false
     };
     store.ids = [id, ...store.ids.filter(x => x !== id)];
     store.recent = puzzle.words.map(w => w.answer).concat(store.recent || []).slice(0, 300);
@@ -566,7 +581,7 @@
     $('daily-day').textContent = dayText(day, { day: 'numeric' });
     $('daily-month').textContent = dayText(day, { month: 'short' }).replace('.', '');
     $('daily-text').textContent = !g || !filled(g) ? 'Heute für alle dasselbe Gitter.'
-      : g.done ? 'Geschafft! Morgen gibt es ein neues.' : `${filled(g)} von ${size(g)} Feldern ausgefüllt`;
+      : g.done ? `Geschafft${g.time && !g.old ? ` in ${clock(g.time)}` : ''}! Morgen gibt es ein neues.` : `${filled(g)} von ${size(g)} Feldern ausgefüllt`;
     $('daily').textContent = !g || !filled(g) ? 'Heute spielen' : g.done ? 'Ansehen' : 'Weiterlösen';
   }
 
@@ -578,7 +593,229 @@
   function restart(g) {
     for (const [list, empty] of [[g.letters, ''], [g.locked, 0], [g.bad, 0]]) list.fill(empty);
     g.done = false;
+    // Einmal gelöst: jede weitere Runde ist nur zum Spaß. Sonst laufen Zeit und Versuche weiter.
+    if (g.counted) Object.assign(g, { again: true, old: false, time: 0, miss: {}, help: {}, tally: {} });
     openGame(g); save();
+  }
+
+  // ---------- Stoppuhr, Versuche und Rekorde ----------
+  // Pro Rätsel: time (ms), miss (falsche Versuche je Wort), help (aufgedeckt), tally (schon gezählt).
+  // store.stats sammelt alles, was zum ersten Mal gelöst wurde.
+  function clock(ms) {
+    const s = Math.floor(ms / 1000), two = n => String(n).padStart(2, '0');
+    return s < 3600 ? `${Math.floor(s / 60)}:${two(s % 60)}` : `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
+  }
+  function drawClock() {
+    const text = !game || game.old ? '' : clock(game.time);
+    $('clock').textContent = text; $('phone-clock').textContent = text;
+  }
+
+  let lastTick = 0, unsaved = 0;
+  /** Zählt nur, solange das Rätsel offen und sichtbar ist. Pausen (iPad gesperrt) zählen nicht. */
+  function tick() {
+    const now = performance.now(), passed = now - lastTick;
+    lastTick = now;
+    if (!game || game.done || game.old || document.hidden || passed > 3000) return;
+    game.time += passed; unsaved += passed;
+    drawClock();
+    if (unsaved > 5000) { unsaved = 0; save(); }
+  }
+  setInterval(tick, 500);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { if (game) save(); } else lastTick = performance.now();
+  });
+  addEventListener('pagehide', () => { if (game) save(); });
+
+  const TRIES = ['first', 'second', 'third', 'more'];
+  function countWord(i) {
+    if (game.tally[i] || game.old) return;
+    const kind = game.help[i] ? 'help' : TRIES[Math.min(game.miss[i] || 0, 3)];
+    game.tally[i] = kind;
+    if (!game.again) store.stats[kind] = (store.stats[kind] || 0) + 1;
+  }
+
+  /** Trägt ein gelöstes Rätsel ein und liefert den Text dazu. */
+  function countGame() {
+    const s = store.stats, total = game.puzzle.words.length;
+    if (!game.counted) { store.solved = (store.solved || 0) + 1; game.counted = true; }
+    if (game.old) return `Alle ${total} Wörter stimmen.`;
+    tick();
+    game.puzzle.words.forEach((w, i) => countWord(i));
+    const sec = Math.max(1, Math.floor(game.time / 1000)), helped = Object.keys(game.help).length > 0;
+    const first = Object.values(game.tally).filter(t => t === 'first').length;
+    let text = `Zeit: ${clock(game.time)}. ${first} von ${total} Wörtern im 1. Versuch.`;
+    if (game.again) return text + ' Diese Runde zählt nicht für deine Rekorde.';
+    if (helped) text += ' Mit Aufdecken zählt die Zeit nicht als Bestzeit.';
+    else if (!s.best || sec < s.best) { if (s.best) text += ' Neue Bestzeit!'; s.best = sec; }
+    if (!helped) { s.timed = (s.timed || 0) + 1; s.sum = (s.sum || 0) + sec; }
+    if (game.daily && game.daily >= (s.day || '')) Object.assign(s, { day: game.daily, daySec: sec, dayHelp: helped });
+    return text;
+  }
+
+  function shareText(text) {
+    if (navigator.share) { navigator.share({ text }).catch(() => {}); return; }
+    navigator.clipboard.writeText(text).then(() => ask('Kopiert', 'Der Text liegt jetzt in deiner Zwischenablage.', [['Okay', null, 'primary']]), () => {});
+  }
+  const LINK = 'https://wykst7dtr7-cyber.github.io/Kreuzwort/';
+  function shareDaily() {
+    if (!game) return;
+    const first = Object.values(game.tally).filter(t => t === 'first').length;
+    shareText(`checkst du? Rätsel des Tages vom ${dayText(game.daily, { day: 'numeric', month: 'long' })}: ${clock(game.time)}${Object.keys(game.help).length ? ' (mit Aufdecken)' : ''}, ${first} von ${game.puzzle.words.length} Wörtern im 1. Versuch. Schaffst du das schneller? ${LINK}`);
+  }
+
+  function drawStats() {
+    const s = store.stats, words = [...TRIES, 'help'].map(k => s[k] || 0), sum = words.reduce((a, b) => a + b);
+    $('stat-solved').textContent = store.solved || 0;
+    $('stat-best').textContent = s.best ? clock(s.best * 1000) : '–';
+    $('stat-mean').textContent = s.timed ? clock(s.sum / s.timed * 1000) : '–';
+    $('tries').replaceChildren(...['1. Versuch', '2. Versuch', '3. Versuch', 'Später', 'Aufgedeckt'].map((name, i) => {
+      const li = document.createElement('li'), label = document.createElement('span'), bar = document.createElement('i'), n = document.createElement('b');
+      label.textContent = name; n.textContent = words[i];
+      bar.style.setProperty('--share', sum ? words[i] / sum : 0);
+      li.append(label, bar, n);
+      return li;
+    }));
+  }
+
+  // ---------- Freunde ----------
+  const net = createNet({ state: () => store.net, save, onChange: () => { if (!game) drawFriends(); } });
+  const mine = () => {
+    const s = store.stats, n = k => s[k] || 0;
+    return {
+      name: store.net.name, solved: store.solved || 0, best: n('best'), first: n('first'), second: n('second'), third: n('third'),
+      more: n('more'), help: n('help'), day: s.day || '', daySec: n('daySec'), dayHelp: !!s.dayHelp
+    };
+  };
+  const syncNow = () => net.sync(mine);
+  addEventListener('online', syncNow);
+
+  let order = 'day';
+  function drawFriends() {
+    const me = store.net, joined = !!me.name;
+    $('join').hidden = joined; $('ranking').hidden = !joined;
+    if (!joined) return;
+    const now = today(), rows = [Object.assign(mine(), { me: true }), ...me.friends];
+    const share = r => { const n = r.first + r.second + r.third + r.more + r.help; return n ? r.first / n : -1; };
+    // Kleiner ist besser. Wer heute ohne Aufdecken gelöst hat, steht vor allen mit Hilfe.
+    const rank = {
+      day: r => r.day === now ? r.daySec + (r.dayHelp ? 1e8 : 0) : Infinity,
+      best: r => r.best || Infinity, solved: r => -r.solved, first: r => -share(r)
+    };
+    const show = {
+      day: r => r.day === now ? clock(r.daySec * 1000) + (r.dayHelp ? '*' : '') : '–',
+      best: r => r.best ? clock(r.best * 1000) : '–', solved: r => String(r.solved),
+      first: r => share(r) < 0 ? '–' : Math.round(share(r) * 100) + ' %'
+    };
+    const by = rank[order];
+    rows.sort((a, b) => by(a) === by(b) ? a.name.localeCompare(b.name, 'de') : by(a) < by(b) ? -1 : 1);
+    document.querySelectorAll('#table th[data-by]').forEach(th => th.setAttribute('aria-sort', th.dataset.by === order ? 'ascending' : 'none'));
+    $('rows').replaceChildren(...rows.map(r => {
+      const tr = document.createElement('tr'), first = document.createElement('th');
+      first.scope = 'row';
+      const place = document.createElement('b'), name = document.createElement(r.me ? 'span' : 'button');
+      const valid = by(r) !== Infinity && !(order === 'first' && share(r) < 0);
+      place.textContent = valid ? rows.filter(x => by(x) < by(r)).length + 1 : '–';
+      name.textContent = r.name;
+      if (!r.me) { name.type = 'button'; name.onclick = () => friendInfo(r); }
+      first.append(place, name);
+      tr.className = r.me ? 'me' : '';
+      tr.append(first, ...['day', 'best', 'solved', 'first'].map(k => Object.assign(document.createElement('td'), { textContent: show[k](r), className: k === order ? 'by' : '' })));
+      return tr;
+    }));
+    const notes = [];
+    if (!me.friends.length) notes.push('Noch keine Freunde dabei. Tausch mit ihnen deinen Code.');
+    if (rows.some(r => r.day === now && r.dayHelp)) notes.push('* mit Aufdecken gelöst.');
+    if (me.problem === 'gesperrt') notes.push('Die Online-Rangliste wird noch eingerichtet. Deine Rekorde sind gespeichert.');
+    else if (me.problem) notes.push('Gerade offline. Deine Rekorde sind gespeichert und werden später geteilt.');
+    $('friends-note').textContent = notes.join(' ');
+    $('friends-note').hidden = !notes.length;
+  }
+  document.querySelectorAll('#table th[data-by] button').forEach(b => { b.onclick = () => { order = b.parentNode.dataset.by; drawFriends(); }; });
+
+  /** Eingabefenster. action liefert einen Fehlertext oder nichts, wenn alles geklappt hat. */
+  function form({ title: head, text, label, value = '', max, code, yes, action, extra = [] }) {
+    $('form-title').textContent = head;
+    $('form-text').textContent = text;
+    $('form-label').textContent = label;
+    $('form-error').textContent = '';
+    $('form-code').hidden = !code;
+    if (code) $('my-code').textContent = code;
+    const field = $('form-input');
+    field.value = value; field.maxLength = max;
+    field.autocapitalize = code ? 'characters' : 'words';
+    const go = $('form-yes');
+    go.textContent = yes; go.disabled = false;
+    $('form-extra').replaceChildren(...extra.map(([name, run]) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: name });
+      b.onclick = () => { $('form').close(); run(); };
+      return b;
+    }));
+    $('form-body').onsubmit = async e => {
+      e.preventDefault();
+      if (go.disabled) return;
+      go.disabled = true; $('form-error').textContent = '';
+      const problem = await action(field.value.trim());
+      go.disabled = false;
+      if (problem) $('form-error').textContent = problem; else $('form').close();
+    };
+    $('form').showModal();
+  }
+  $('form-no').onclick = () => $('form').close();
+  $('share-code').onclick = () => shareText(`Fordere mich bei „checkst du?“ heraus! Öffne ${LINK}, gib deinen Namen ein, tipp auf „Freund hinzufügen“ und gib meinen Code ein: ${store.net.code}`);
+
+  function editName() {
+    const old = store.net.name;
+    form({
+      title: old ? 'Dein Profil' : 'Wie heißt du?', label: 'Name', value: old, max: 16, yes: 'Speichern',
+      text: 'Deine Freunde sehen deinen Namen, deine Zeiten und deine Versuche. Ein Spitzname reicht.',
+      extra: old ? [['Online-Profil löschen', leave]] : [],
+      action: name => {
+        if (!name) return 'Gib einen Namen ein.';
+        store.net.name = name.slice(0, 16); save(); drawFriends(); syncNow();
+      }
+    });
+  }
+  $('join-button').onclick = editName;
+  $('profile').onclick = editName;
+
+  $('add-friend').onclick = async () => {
+    if (!store.net.code) {
+      $('add-friend').disabled = true;
+      await syncNow();
+      $('add-friend').disabled = false;
+      if (!store.net.code) {
+        ask('Gerade nicht möglich', store.net.problem === 'gesperrt' ? 'Die Online-Rangliste wird noch eingerichtet. Versuch es später nochmal.' : 'Für Freunde brauchst du kurz Internet.', [['Okay', null, 'primary']]);
+        return;
+      }
+    }
+    form({
+      title: 'Freund hinzufügen', text: 'Es reicht, wenn einer von euch den Code des anderen eingibt.',
+      label: 'Code von deinem Freund', max: 9, code: store.net.code, yes: 'Hinzufügen',
+      action: async text => {
+        const friend = await net.find(text);
+        if (typeof friend === 'string') return friend;
+        try { await net.add(friend); } catch (e) { return 'Das hat nicht geklappt. Versuch es nochmal.'; }
+        await syncNow();
+      }
+    });
+  };
+
+  function friendInfo(f) {
+    ask(f.name, `${f.solved} Rätsel gelöst, Bestzeit ${f.best ? clock(f.best * 1000) : 'noch keine'}. Wörter im 1. Versuch: ${f.first}, im 2.: ${f.second}, im 3.: ${f.third}, später: ${f.more}, aufgedeckt: ${f.help}.`, [
+      ['Okay', null, 'primary'],
+      ['Freund entfernen', () => ask(`${f.name} entfernen?`, 'Ihr seht eure Ergebnisse dann gegenseitig nicht mehr.', [
+        ['Entfernen', () => net.remove(f.uid).then(drawFriends, () => ask('Nicht entfernt', 'Dafür brauchst du kurz Internet.', [['Okay', null, 'primary']])), 'danger'], ['Behalten']
+      ])]
+    ]);
+  }
+
+  function leave() {
+    ask('Online-Profil löschen?', 'Dein Name, deine Ergebnisse und deine Freundesliste werden online gelöscht. Deine Rätsel und deine Statistik bleiben auf diesem Gerät.', [
+      ['Löschen', async () => {
+        try { await net.leave(); } catch (e) { ask('Nicht gelöscht', 'Dafür brauchst du kurz Internet.', [['Okay', null, 'primary']]); return; }
+        store.net = { name: '', friends: [] }; save(); drawFriends();
+      }, 'danger'], ['Behalten']
+    ]);
   }
 
   // ---------- Übersicht ----------
@@ -612,17 +849,18 @@
   }
 
   function choose(g) {
+    const keep = !g.done && g.daily === today(); // das heutige Tagesrätsel lässt sich nicht löschen und mit neuer Zeit starten
     const name = title(g);
     const remove = ['Löschen', () => ask(`${name} löschen?`, 'Das lässt sich nicht rückgängig machen.', [
       ['Löschen', () => { forget(g.id); save(); showHome(); }, 'danger'], ['Behalten']
     ]), 'quiet'];
     if (g.done) {
       ask(name, 'Dieses Rätsel hast du gelöst. Willst du es so lassen oder nochmal von vorn beginnen?', [
-        ['Gelöstes Gitter ansehen', () => openGame(g), 'primary'], ['Von vorn beginnen', () => restart(g)], remove
+        ['Gelöstes Gitter ansehen', () => openGame(g), 'primary'], ['Von vorn beginnen', () => restart(g)], ...(g.daily === today() ? [] : [remove])
       ]);
     } else if (filled(g)) {
-      ask(name, `${filled(g)} von ${size(g)} Feldern sind ausgefüllt. Willst du beim gleichen Stand weitermachen oder von vorn beginnen?`, [
-        ['Weitermachen', () => openGame(g), 'primary'], ['Von vorn beginnen', () => restart(g)], remove
+      ask(name, `${filled(g)} von ${size(g)} Feldern sind ausgefüllt. Willst du beim gleichen Stand weitermachen oder von vorn beginnen?${g.old || g.again ? '' : ' Deine Zeit läuft in beiden Fällen weiter.'}`, [
+        ['Weitermachen', () => openGame(g), 'primary'], ['Von vorn beginnen', () => restart(g)], ...(keep ? [] : [remove])
       ]);
     } else openGame(g);
   }
@@ -633,7 +871,7 @@
     b.type = 'button';
     b.className = 'tile' + (g.done ? ' done' : '');
     const text = (tag, content) => Object.assign(document.createElement(tag), { textContent: content });
-    const status = g.done ? `Gelöst · ${when(g.updated)}` : filled(g) ? `${filled(g)} von ${size(g)} Feldern` : 'Noch leer';
+    const status = g.done ? `${g.time && !g.old ? clock(g.time) : 'Gelöst'} · ${when(g.updated)}` : filled(g) ? `${filled(g)} von ${size(g)} Feldern` : 'Noch leer';
     const frame = document.createElement('span');
     frame.className = 'frame';
     frame.append(preview(g));
@@ -678,13 +916,14 @@
     $('done-section').hidden = !done.length;
     $('done-count').textContent = done.length;
     $('done-list').replaceChildren(...done.map(tile));
-    drawDaily();
+    drawDaily(); drawStats(); drawFriends();
+    if (store.net.problem || Date.now() - (store.net.at || 0) > 30000) syncNow();
     $('home').scrollTop = 0;
   }
 
   $('new').onclick = newGame;
   $('daily').onclick = openDaily;
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !game) drawDaily(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !game) { drawDaily(); syncNow(); } });
   $('back').onclick = showHome;
   $('phone-back').onclick = showHome;
   $('phone-reveal').onclick = () => $('reveal').click();
@@ -750,6 +989,8 @@
     }
     save();
   }
+  store.stats = store.stats || {};
+  store.net = store.net || { name: '', friends: [] };
   const reopen = sessionStorage.getItem('offen');
   sessionStorage.removeItem('offen');
   const again = reopen && loadGame(reopen);

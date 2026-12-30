@@ -21,12 +21,13 @@
   <button id="back" type="button">Übersicht</button>
   <h1><img src="logo.svg" alt="checkst du?"></h1>
   <p id="progress" aria-live="polite"></p>
+  <time id="clock"></time>
   <button id="update" class="primary" type="button" hidden>Update laden</button>
   <button id="theme" class="quiet" type="button">Dunkel</button>
 </header>
 <div class="phone-top">
   <button id="phone-back" type="button" aria-label="Zur Übersicht"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-  <p><strong id="phone-title"></strong><span id="phone-count"></span></p>
+  <p><strong id="phone-title"></strong><span id="phone-count"></span><time id="phone-clock"></time></p>
   <button id="phone-update" type="button" class="primary" hidden>Update</button>
   <button id="phone-reveal" type="button">Aufdecken</button>
 </div>
@@ -55,6 +56,39 @@
         <h2 id="fresh-title">Neues Rätsel</h2>
         <p>Jedes Gitter wird frisch für dich gebaut.</p>
         <button id="new" type="button">Rätsel erstellen</button>
+      </section>
+    </div>
+    <div class="compare">
+      <section class="card" aria-labelledby="friends-title">
+        <div id="join">
+          <h2 id="friends-title">Freunde</h2>
+          <p>Vergleiche Zeiten und gelöste Rätsel mit deinen Freunden.</p>
+          <button id="join-button" type="button" class="navy">Namen eingeben</button>
+        </div>
+        <div id="ranking" hidden>
+          <div class="card-head"><h2>Freunde</h2><button id="profile" type="button" class="quiet">Profil</button></div>
+          <table id="table">
+            <thead><tr>
+              <th scope="col">Name</th>
+              <th scope="col" data-by="day"><button type="button">Heute</button></th>
+              <th scope="col" data-by="best"><button type="button">Bestzeit</button></th>
+              <th scope="col" data-by="solved"><button type="button">Gelöst</button></th>
+              <th scope="col" data-by="first"><button type="button">1. Mal</button></th>
+            </tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <p id="friends-note" hidden></p>
+          <button id="add-friend" type="button" class="navy">Freund hinzufügen</button>
+        </div>
+      </section>
+      <section class="card" aria-labelledby="stats-title">
+        <h2 id="stats-title">Deine Zahlen</h2>
+        <dl class="numbers">
+          <div><dt>Gelöst</dt><dd id="stat-solved"></dd></div>
+          <div><dt>Bestzeit</dt><dd id="stat-best"></dd></div>
+          <div><dt>Im Schnitt</dt><dd id="stat-mean"></dd></div>
+        </dl>
+        <ul id="tries" aria-label="Wörter nach Versuchen"></ul>
       </section>
     </div>
     <section id="open-section" hidden>
@@ -113,6 +147,25 @@
   <div id="sheet-body"></div>
 </dialog>
 
+<dialog id="form">
+  <form id="form-body" novalidate>
+    <h2 id="form-title"></h2>
+    <p id="form-text"></p>
+    <div id="form-code" hidden>
+      <span>Dein Code</span><b id="my-code"></b>
+      <button id="share-code" type="button">Teilen</button>
+    </div>
+    <label for="form-input" id="form-label"></label>
+    <input id="form-input" type="text" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
+    <p id="form-error" role="alert"></p>
+    <div class="stack">
+      <button id="form-yes" type="submit" class="primary"></button>
+      <div id="form-extra" class="stack"></div>
+      <button id="form-no" type="button">Abbrechen</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dialog">
   <h2 id="dialog-title"></h2>
   <p id="dialog-text"></p>
@@ -122,6 +175,7 @@
 <script src="generator.js"></script>
 <script src="recognizer.js"></script>
 <script src="ink.js"></script>
+<script src="net.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

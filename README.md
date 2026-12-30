@@ -35,6 +35,12 @@ Handy-Aussehen: `phone.css`, alles andere: `style.css`. Es ist dieselbe App unte
 `daily.json` enthält für jedes Datum ein festes Gitter, damit alle dasselbe lösen. Neue Tage anhängen: `node tools/daily.js 2028-12-31`.
 Wörter, die dort vorkommen, nicht aus `words.json` löschen (der Test meldet es). Fehlt ein Tag, baut die App selbst eins aus dem Datum.
 
+## Freunde und Rekorde
+
+`net.js` spricht direkt mit Firebase (anonyme Anmeldung, Firestore). Online liegen nur Name, Freundescode, Ergebnisse und Freundschaften, und erst, wenn jemand einen Namen eingibt.
+Wer was darf, steht in `firestore.rules`. Nach einer Änderung den Inhalt in der Firebase-Konsole unter Firestore Database → Regeln einfügen und veröffentlichen.
+Der Schlüssel in `net.js` ist kein Geheimnis, er gehört bei Firebase in die App.
+
 ## Tests
 
 `node tests/test.js 300` prüft Wortliste, Handschrifterkennung, Version und 300 frisch erzeugte Rätsel.

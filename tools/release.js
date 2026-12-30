@@ -5,7 +5,7 @@
 // Ohne Text wird nur die laufende Version neu eingetragen, --check prüft nur.
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const root = path.join(__dirname, '..');
-const files = ['index.html', 'style.css', 'phone.css', 'app.js', 'ink.js', 'generator.js', 'recognizer.js', 'model.bin', 'words.json', 'news.json', 'daily.json',
+const files = ['index.html', 'style.css', 'phone.css', 'app.js', 'ink.js', 'net.js', 'generator.js', 'recognizer.js', 'model.bin', 'words.json', 'news.json', 'daily.json',
   'manifest.webmanifest', 'logo.svg', 'apple-touch-icon.png', 'checkstdu-180.png', 'checkstdu-192.png', 'checkstdu-512.png'];
 const [fuer, text] = process.argv.slice(2);
 if (text) {

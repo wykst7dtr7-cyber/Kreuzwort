@@ -96,6 +96,18 @@
 .phone .tile .frame { height: 110px; }
 .phone dialog:not(#sheet) { width: calc(100% - 32px); }
 
+#phone-clock { font-weight: 600; font-variant-numeric: tabular-nums; }
+.phone .compare { grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: -14px; }
+.phone .card { padding: 18px 20px 20px; }
+.phone button.navy { width: 100%; }
+.phone #table thead th { font-size: 14px; }
+.phone #table th:first-child { width: 37%; }
+.phone #table th:nth-child(5), .phone #table td:nth-child(5) { display: none; }
+.phone #table td { font-size: 16px; }
+.phone #table tbody th b { width: 20px; }
+.phone #table tbody th button, .phone #table tbody th span { max-width: calc(100% - 20px); }
+@media (max-width: 374px) { #phone-count { display: none; } .phone .card { padding-inline: 14px; } .phone #table thead th { font-size: 13px; } }
+
 /* Quer: Gitter links, Hinweis und Tasten rechts */
 @media (orientation: landscape) {
   .phone:not(.at-home) main { display: grid; grid-template: "grid pad" minmax(0, 1fr) / auto minmax(0, 1fr); gap: 0 12px; padding: 0 0 4px; }
